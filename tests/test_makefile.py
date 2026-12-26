@@ -1,5 +1,4 @@
 import re
-import subprocess
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -23,8 +22,5 @@ def test_ferramentas_pinadas():
     for linha in linhas:
         assert re.fullmatch(r"[A-Z_]+_IMAGE := \S+:\S+@sha256:[0-9a-f]{64}", linha), linha
 
-    banco = subprocess.run(
-        ["make", "-pn", "check"], cwd=RAIZ, capture_output=True, text=True, check=True
-    ).stdout
     for alvo in ALVOS:
-        assert re.search(rf"^{alvo}:", banco, re.MULTILINE), alvo
+        assert re.search(rf"^{alvo}:", makefile(), re.MULTILINE), alvo
