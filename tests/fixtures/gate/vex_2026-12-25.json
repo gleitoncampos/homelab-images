@@ -1,0 +1,13 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2026-0001"
+      },
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "validade": "2026-12-25"
+    }
+  ]
+}

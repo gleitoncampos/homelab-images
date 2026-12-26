@@ -1,0 +1,30 @@
+{
+  "Results": [
+    {
+      "Target": "alvo",
+      "Class": "os-pkgs",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-0001",
+          "PkgName": "libx",
+          "InstalledVersion": "1.0",
+          "Severity": "HIGH",
+          "FixedVersion": "1.1"
+        }
+      ]
+    },
+    {
+      "Target": "alvo",
+      "Class": "os-pkgs",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-0001",
+          "PkgName": "libx",
+          "InstalledVersion": "1.0",
+          "Severity": "HIGH",
+          "FixedVersion": "1.1"
+        }
+      ]
+    }
+  ]
+}
