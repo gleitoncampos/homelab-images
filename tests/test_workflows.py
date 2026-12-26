@@ -1,5 +1,9 @@
 import json
+import os
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -267,3 +271,130 @@ def test_concurrency_do_publicar_por_imagem():
     assert "${{ inputs.imagem }}" in concurrency["group"]
     assert "${{ github.ref }}" in concurrency["group"]
     assert concurrency.get("cancel-in-progress", False) is False
+
+
+DOCKER_FALSO = """#!/bin/bash
+ref=${@: -1}
+case "$1" in
+  buildx)
+    case "$4" in
+      *a-auth*) echo "ERROR: unexpected status: 401 Unauthorized" >&2; exit 1 ;;
+      *c-naopub*) echo "ERROR: $4: not found" >&2; exit 1 ;;
+      *c-manifesto*) echo "ERROR: MANIFEST_UNKNOWN: manifest unknown" >&2; exit 1 ;;
+    esac ;;
+  pull)
+    [[ $2 != *b-pull* ]] || exit 1
+    echo "pull $2" ;;
+  image)
+    if [[ "$4" == *RepoDigests* ]]; then
+      printf '%s@sha256:%064d\\n' "${ref%:*}" 1
+    else
+      echo 1000
+    fi ;;
+  run)
+    case "$ref" in
+      *b-gate2*) echo '{"Results": [], "marca": "GATE2"}' ;;
+      *d-bloqueada*)
+        echo '{"Results": [{"Class": "os-pkgs", "Vulnerabilities": [{"VulnerabilityID": "CVE-0",' \\
+          '"PkgName": "p", "InstalledVersion": "1", "Severity": "HIGH", "FixedVersion": "2"}]}]}' ;;
+      *) echo '{"Results": []}' ;;
+    esac ;;
+esac
+"""
+
+IMAGENS_FALSAS = ("a-auth", "b-gate2", "b-pull", "c-manifesto", "c-naopub", "d-bloqueada", "e-limpa", "f-artefato")
+
+
+def rodar_loop(tmp_path, workflow, job):
+    """Roda o `run:` que consulta o registro, com docker e gh falsos e imagens fictícias."""
+    raiz = WORKFLOWS.parent.parent
+    repo, binarios, temp = tmp_path / "repo", tmp_path / "bin", tmp_path / "temp"
+    for diretorio in (repo, binarios, temp):
+        diretorio.mkdir()
+    shutil.copy(raiz / "Makefile", repo)
+    shutil.copytree(raiz / "scripts", repo / "scripts")
+    # O gate real só sai 0 ou 1: a marca no JSON do Trivy força a saída 2.
+    gate = repo / "scripts" / "gate.py"
+    gate.write_text(
+        gate.read_text().replace(
+            "sys.exit(main())",
+            'sys.exit(2 if "GATE2" in open(sys.argv[2]).read() else main())',
+        )
+    )
+    for nome in IMAGENS_FALSAS:
+        (repo / "images" / nome).mkdir(parents=True)
+        (repo / "images" / nome / "image.yaml").write_text(
+            f'upstream: ghcr.io/exemplo/{nome}\ntag: "1"\nrootless: true\n'
+        )
+    # Artefato único do run, extraído direto em `path`; só o relatório o usa.
+    (temp / "artefatos").mkdir()
+    (temp / "artefatos" / "estado.json").write_text(
+        json.dumps(
+            {
+                "nome": "f-artefato",
+                "digest": "",
+                "user": "1000",
+                "data_scan": "2026-01-01",
+                "publicada": False,
+            }
+        )
+    )
+    (binarios / "docker").write_text(DOCKER_FALSO)
+    (binarios / "gh").write_text('#!/bin/bash\necho "gh $*"\n')
+    for binario in binarios.iterdir():
+        binario.chmod(0o755)
+    (run,) = [
+        p["run"]
+        for p in ler(workflow)["jobs"][job]["steps"]
+        if "imagetools inspect" in p.get("run", "")
+    ]
+    caminho = os.pathsep.join([str(binarios), str(Path(sys.executable).parent), os.environ["PATH"]])
+    saida = tmp_path / "github_output"
+    saida.touch()
+    processo = subprocess.run(
+        ["bash", "-e", "-c", run],
+        cwd=repo,
+        env={**os.environ, "PATH": caminho, "RUNNER_TEMP": str(temp), "GITHUB_OUTPUT": str(saida)},
+        capture_output=True,
+        text=True,
+    )
+    return processo, temp, saida.read_text()
+
+
+def erros(log):
+    return re.findall(r"^::error::([^:]+):", log, re.MULTILINE)
+
+
+def test_rescan_falha_de_uma_imagem_nao_interrompe_as_outras(tmp_path):
+    processo, _, _ = rodar_loop(tmp_path, "rescan.yml", "rescan")
+    log = processo.stdout
+    assert processo.returncode == 1, processo.stderr
+    assert erros(log) == ["a-auth", "b-gate2", "b-pull"]
+    assert re.findall(r"^gh .*imagem=(\S+)$", log, re.MULTILINE) == ["d-bloqueada"]
+    assert "pull ghcr.io/gleitoncampos/e-limpa:1" in log
+    for nome in ("c-manifesto", "c-naopub"):
+        assert f"{nome}: não publicada, pulada" in log
+
+
+def test_relatorio_falha_de_uma_imagem_nao_tira_as_outras_da_pagina(tmp_path):
+    processo, temp, saida = rodar_loop(tmp_path, "relatorio.yml", "relatorio")
+    # O passo passa para o Pages sair; quem derruba o job é o passo depois do deploy.
+    assert processo.returncode == 0, processo.stderr
+    assert erros(processo.stdout) == ["a-auth", "b-gate2", "b-pull"]
+    assert saida == "falhas=a-auth b-gate2 b-pull\n"
+    dados = json.loads((temp / "site" / "dados.json").read_text())
+    assert {i["nome"]: i["publicada"] for i in dados} == {
+        "c-manifesto": False,
+        "c-naopub": False,
+        "d-bloqueada": True,
+        "e-limpa": True,
+        "f-artefato": False,
+    }
+
+
+def test_relatorio_falha_o_job_depois_do_deploy():
+    steps = ler("relatorio.yml")["jobs"]["relatorio"]["steps"]
+    ultimo = steps[-1]
+    assert steps[-2]["uses"].startswith("actions/deploy-pages@")
+    assert ultimo["if"] == "steps.entrada.outputs.falhas != ''"
+    assert "exit 1" in ultimo["run"]

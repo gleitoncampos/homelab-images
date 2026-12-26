@@ -38,6 +38,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Monta a entrada do relatório
+        id: entrada
         run: |
           artefatos="$RUNNER_TEMP/artefatos"
           entrada="$RUNNER_TEMP/entrada"
@@ -59,36 +60,56 @@ jobs:
           comando=$(make -s --eval 'print-trivy: ; @echo $(TRIVY)' print-trivy)
           read -ra trivy <<< "$comando"
 
+          falhas=()
           for diretorio in images/*/; do
             [ -d "$diretorio" ] || continue
             nome=$(basename "$diretorio")
             saida="$entrada/$nome"
-            [ ! -f "$saida/estado.json" ] || continue
-            mkdir -p "$saida"
-            tag=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["tag"])' "images/$nome/image.yaml")
-            repo="ghcr.io/gleitoncampos/$nome"
-            if ! docker buildx imagetools inspect "$repo:$tag" > /dev/null; then
-              jq -n --arg nome "$nome" \
-                '{nome: $nome, digest: "", user: "", data_scan: null, publicada: false}' \
+            # Subshell por imagem, para a falha de uma não parar as outras. Fora de `if` e de `||`,
+            # onde o bash desligaria o `set -e` de dentro dela.
+            set +e
+            (
+              set -e
+              [ ! -f "$saida/estado.json" ] || exit 0
+              mkdir -p "$saida"
+              tag=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["tag"])' "images/$nome/image.yaml")
+              repo="ghcr.io/gleitoncampos/$nome"
+              if ! docker buildx imagetools inspect "$repo:$tag" > /dev/null 2> "$RUNNER_TEMP/inspect.err"; then
+                cat "$RUNNER_TEMP/inspect.err" >&2
+                # Só "não encontrado" é imagem não publicada; autenticação, rede etc. são falha.
+                grep -qiE 'manifest_unknown|not found|404' "$RUNNER_TEMP/inspect.err" || exit 1
+                jq -n --arg nome "$nome" \
+                  '{nome: $nome, digest: "", user: "", data_scan: null, publicada: false}' \
+                  > "$saida/estado.json"
+                exit 0
+              fi
+              docker pull "$repo:$tag"
+              digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:$tag" | sed -n "s|^$repo@||p")
+              [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest inválido: '$digest'" >&2; exit 1; }
+              usuario=$(docker image inspect --format '{{.Config.User}}' "$repo:$tag")
+              "${trivy[@]}" image --image-src docker --format json "$repo:$tag" > "$RUNNER_TEMP/trivy.json"
+              # Saída 1 com resumo gravado é o gate bloqueando: o relatório mostra, não falha.
+              rc=0
+              python3 scripts/gate.py --trivy "$RUNNER_TEMP/trivy.json" --vex "images/$nome/vex.json" \
+                --saida "$saida/resumo.json" || rc=$?
+              if [ "$rc" -ne 0 ] && { [ "$rc" -ne 1 ] || [ ! -s "$saida/resumo.json" ]; }; then
+                exit "$rc"
+              fi
+              jq -n --arg nome "$nome" --arg digest "$digest" --arg user "$usuario" --arg data_scan "$(date -u +%F)" \
+                '{nome: $nome, digest: $digest, user: $user, data_scan: $data_scan, publicada: true}' \
                 > "$saida/estado.json"
-              continue
+            )
+            rc=$?
+            set -e
+            if [ "$rc" -ne 0 ]; then
+              # Sem estado.json completo a imagem fica fora da página.
+              rm -f "$saida/estado.json" "$saida/resumo.json"
+              [ ! -d "$saida" ] || rmdir "$saida"
+              echo "::error::$nome: sem estado para o relatório (saída $rc)"
+              falhas+=("$nome")
             fi
-            docker pull "$repo:$tag"
-            digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:$tag" | sed -n "s|^$repo@||p")
-            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest inválido: '$digest'" >&2; exit 1; }
-            usuario=$(docker image inspect --format '{{.Config.User}}' "$repo:$tag")
-            "${trivy[@]}" image --image-src docker --format json "$repo:$tag" > "$RUNNER_TEMP/trivy.json"
-            # Saída 1 com resumo gravado é o gate bloqueando: o relatório mostra, não falha.
-            rc=0
-            python3 scripts/gate.py --trivy "$RUNNER_TEMP/trivy.json" --vex "images/$nome/vex.json" \
-              --saida "$saida/resumo.json" || rc=$?
-            if [ "$rc" -ne 0 ] && { [ "$rc" -ne 1 ] || [ ! -s "$saida/resumo.json" ]; }; then
-              exit "$rc"
-            fi
-            jq -n --arg nome "$nome" --arg digest "$digest" --arg user "$usuario" --arg data_scan "$(date -u +%F)" \
-              '{nome: $nome, digest: $digest, user: $user, data_scan: $data_scan, publicada: true}' \
-              > "$saida/estado.json"
           done
+          echo "falhas=${falhas[*]}" >> "$GITHUB_OUTPUT"
 
           python3 scripts/relatorio.py --entrada "$entrada" --saida "$RUNNER_TEMP/site"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
@@ -96,3 +117,10 @@ jobs:
           path: ${{ runner.temp }}/site
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      # A página sai com o que deu certo; a falha aparece no job depois do deploy.
+      - if: steps.entrada.outputs.falhas != ''
+        env:
+          FALHAS: ${{ steps.entrada.outputs.falhas }}
+        run: |
+          echo "::error::relatório publicado sem: $FALHAS"
+          exit 1
