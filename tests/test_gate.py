@@ -100,3 +100,10 @@ def test_results_ausente_conta_zero(tmp_path):
 
 def test_cve_repetida_em_dois_results_conta_uma_vez(tmp_path):
     assert gate(tmp_path, "cve_repetida") == (1, resumo("HIGH", bloqueios=[ITEM]))
+
+
+def test_vex_de_outra_cve_nao_libera_o_bloqueio(tmp_path):
+    assert gate(tmp_path, "os_high_com_correcao", "vex_outra_cve") == (
+        1,
+        resumo("HIGH", bloqueios=[ITEM], avisos=["VEX cita CVE-2026-9999 ausente do scan"]),
+    )
