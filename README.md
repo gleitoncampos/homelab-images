@@ -1,5 +1,7 @@
 # homelab-images
 
+[![publicar](https://github.com/gleitoncampos/homelab-images/actions/workflows/publicar.yml/badge.svg)](https://github.com/gleitoncampos/homelab-images/actions/workflows/publicar.yml)
+
 Fábrica de imagens de container endurecidas de um homelab: cada imagem é construída, corrigida,
 verificada, assinada e publicada em `ghcr.io/gleitoncampos/<nome>` por uma pipeline do GitHub.
 
@@ -39,7 +41,8 @@ Toda imagem roda sem root. A exceção precisa de `motivo` e `mitigacao` no `ima
 
 ## Como ler o relatório
 
-O relatório é uma página no GitHub Pages deste repositório, com uma linha por imagem:
+O [relatório](https://gleitoncampos.github.io/homelab-images/) é uma página no GitHub Pages deste
+repositório, com uma linha por imagem:
 
 | Informação | O que significa |
 |---|---|

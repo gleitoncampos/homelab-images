@@ -1,0 +1,73 @@
+# Scan diário do que está publicado: o que o gate bloqueia volta para a publicação.
+name: rescan
+
+on:
+  schedule:
+    - cron: "0 9 * * *" # 06h BRT
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rescan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-dev.txt
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out/.trivy-cache
+          # O mesmo Trivy (e o mesmo pin) do Makefile.
+          # shellcheck disable=SC2016 # $(TRIVY) é variável do make, não do shell.
+          comando=$(make -s --eval 'print-trivy: ; @echo $(TRIVY)' print-trivy)
+          read -ra trivy <<< "$comando"
+
+          for diretorio in images/*/; do
+            [ -d "$diretorio" ] || continue
+            nome=$(basename "$diretorio")
+            tag=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["tag"])' "images/$nome/image.yaml")
+            repo="ghcr.io/gleitoncampos/$nome"
+            if ! docker buildx imagetools inspect "$repo:$tag" > /dev/null; then
+              echo "$nome: não publicada, pulada"
+              continue
+            fi
+            docker pull "$repo:$tag"
+            "${trivy[@]}" image --image-src docker --format json "$repo:$tag" > "$RUNNER_TEMP/trivy.json"
+            # Só saída 1 com resumo gravado é bloqueio do gate; o resto é erro.
+            rm -f "$RUNNER_TEMP/resumo.json"
+            rc=0
+            python3 scripts/gate.py --trivy "$RUNNER_TEMP/trivy.json" --vex "images/$nome/vex.json" \
+              --saida "$RUNNER_TEMP/resumo.json" || rc=$?
+            if [ "$rc" -eq 1 ] && [ -s "$RUNNER_TEMP/resumo.json" ]; then
+              echo "$nome: gate bloqueou, republicando"
+              gh workflow run publicar.yml --ref main -f imagem="$nome"
+            elif [ "$rc" -ne 0 ]; then
+              exit "$rc"
+            fi
+          done
+
+  relatorio:
+    needs: rescan
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      packages: read
+      pages: write
+      id-token: write
+    # O actionlint 1.7.12 ainda rejeita a forma `$/` que o zizmor pede.
+    uses: ./.github/workflows/relatorio.yml # zizmor: ignore[self-repository]

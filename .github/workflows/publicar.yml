@@ -19,7 +19,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: publicar-${{ github.ref }}
+  # Um grupo por imagem despachada; push (imagem vazia) fica num grupo só.
+  group: publicar-${{ github.ref }}-${{ inputs.imagem }}
 
 jobs:
   matriz:
@@ -70,3 +71,15 @@ jobs:
     with:
       imagem: ${{ matrix.imagem }}
       publicar: true
+
+  # Roda mesmo com imagem que falhou: o relatório mostra o que de fato está publicado.
+  relatorio:
+    needs: [matriz, imagens]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      packages: read
+      pages: write
+      id-token: write
+    # O actionlint 1.7.12 ainda rejeita a forma `$/` que o zizmor pede.
+    uses: ./.github/workflows/relatorio.yml # zizmor: ignore[self-repository]
