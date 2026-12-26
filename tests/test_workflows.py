@@ -111,3 +111,59 @@ def test_conclusion_depende_de_todos():
     jobs = ler("pr.yml")["jobs"]
     assert sorted(jobs["conclusion"]["needs"]) == sorted(set(jobs) - {"conclusion"})
     assert jobs["conclusion"]["if"] == "always()"
+
+
+def publica(passo):
+    """Passo que escreve fora do runner: registry, assinatura, atestado ou code scanning."""
+    return bool(
+        re.search(r"cosign|attest|upload-sarif", passo.get("uses", ""))
+        or re.search(r"\bcosign\b|\bdocker (image )?push\b", passo.get("run", ""))
+    )
+
+
+def test_publicacao_so_com_input_publicar():
+    publicadores = [p for p in passos() if publica(p)]
+    # push, instalação do cosign, assinatura, dois atestados e SARIF.
+    assert len(publicadores) == 6
+    for passo in publicadores:
+        assert "inputs.publicar" in passo.get("if", ""), passo
+
+
+def test_packages_write_so_onde_publica():
+    com_escrita = [
+        (nome, id_job)
+        for nome, workflow in todos().items()
+        for id_job, job in workflow["jobs"].items()
+        if job.get("permissions", {}).get("packages") == "write"
+    ]
+    assert com_escrita == [("publicar.yml", "imagens")]
+    job = ler("publicar.yml")["jobs"]["imagens"]
+    assert job["uses"] == "./.github/workflows/cadeia.yml"
+    assert job["with"]["publicar"] is True
+    assert job["permissions"] == {
+        "contents": "read",
+        "packages": "write",
+        "id-token": "write",
+        "attestations": "write",
+        "security-events": "write",
+    }
+
+
+def test_publicar_so_na_main():
+    assert ler("publicar.yml")[True]["push"]["branches"] == ["main"]
+
+
+def test_dispatch_so_publica_da_main():
+    # O dispatch aceita qualquer branch; quem barra é o `if` de cada job.
+    jobs = ler("publicar.yml")["jobs"]
+    assert jobs["matriz"]["if"] == "github.ref == 'refs/heads/main'"
+    assert jobs["imagens"]["if"] == (
+        "github.ref == 'refs/heads/main' && needs.matriz.outputs.imagens != '[]'"
+    )
+
+
+def test_assinatura_por_digest():
+    (passo,) = [p for p in passos() if "cosign sign" in p.get("run", "")]
+    assert passo["env"]["DIGEST"] == "${{ steps.push.outputs.digest }}"
+    (comando,) = [l for l in passo["run"].splitlines() if "cosign sign" in l]
+    assert comando.strip() == 'cosign sign --yes "ghcr.io/gleitoncampos/$IMG@$DIGEST"'
