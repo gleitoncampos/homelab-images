@@ -14,13 +14,18 @@ def ler_vex(caminho):
     return json.loads(caminho.read_text()).get("statements", []) if caminho.is_file() else []
 
 
-def avaliar(scan, statements, hoje):
-    aceitas = {
-        s["vulnerability"]["name"]
+def vigentes(statements, hoje):
+    """Statements que aceitam uma CVE hoje."""
+    return [
+        s
         for s in statements
         if s.get("status") in ("not_affected", "false_positive")
         and date.fromisoformat(s.get("validade", "0001-01-01")) >= hoje
-    }
+    ]
+
+
+def avaliar(scan, statements, hoje):
+    aceitas = {s["vulnerability"]["name"] for s in vigentes(statements, hoje)}
     resumo = {
         "bloqueios": [],
         "aguardando_upstream": [],
