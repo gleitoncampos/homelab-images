@@ -2,6 +2,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 RAIZ = Path(__file__).resolve().parent.parent
 FIXTURES = RAIZ / "tests" / "fixtures" / "validar"
 
@@ -111,3 +113,78 @@ def test_user_root_no_estagio_final_reprova():
 def test_proprio_tag_com_prefixo_v_e_nome_de_arquivo_passa():
     assert validar("proprio_tag_prefixo_v") == (0, [])
     assert validar("proprio_tag_nome_arquivo") == (0, [])
+
+
+SHA = "a" * 64
+
+
+def repo(tmp_path, dockerfile, vex=None):
+    """Repositório mínimo com uma imagem `x` de terceiro, tag v1."""
+    imagem = tmp_path / "images" / "x"
+    imagem.mkdir(parents=True)
+    (tmp_path / "docker-bake.hcl").write_text('target "x" {}\n')
+    (imagem / "image.yaml").write_text(
+        "upstream: ex.com/x\ntag: v1\ncontexto_git: null\nvisibilidade: publico\n"
+        "licenca: MIT\nrootless: true\n"
+        'teste: {comando: [], entrypoint: null, saida: "x", tmpfs: []}\n'
+    )
+    (imagem / "Dockerfile").write_text(dockerfile)
+    if vex is not None:
+        (imagem / "vex.json").write_text(vex)
+    return tmp_path
+
+
+FROM = f"FROM ex.com/x:v1@sha256:{SHA}\n"
+
+
+@pytest.mark.parametrize(
+    "dockerfile",
+    [
+        f"FROM \\\n  ex.com/x:v1@sha256:{SHA}\n",
+        FROM + "USER \\\n# comentário no meio\n\n  root\n",
+    ],
+)
+def test_continuacao_de_linha_e_uma_instrucao_so(tmp_path, dockerfile):
+    codigo, saida = validar(repo(tmp_path, dockerfile))
+    esperado = ["ERRO x: rootless: true, mas o último USER é root"] if "USER" in dockerfile else []
+    assert (codigo, saida) == (bool(esperado), esperado)
+
+
+def test_linha_continuada_nao_vira_instrucao(tmp_path):
+    assert validar(repo(tmp_path, FROM + "RUN echo \\\n  USER root\n")) == (0, [])
+
+
+@pytest.mark.parametrize(
+    "heredoc",
+    [
+        "RUN <<EOF\nFROM outra\nUSER root\nEOF\n",
+        "RUN <<-\"EOF\" bash\n\tUSER root\n\tEOF\n",
+        "COPY <<a.txt <<b.txt /tmp/\nUSER root\na.txt\nUSER root\nb.txt\n",
+    ],
+)
+def test_corpo_de_heredoc_nao_e_instrucao(tmp_path, heredoc):
+    assert validar(repo(tmp_path, FROM + heredoc)) == (0, [])
+
+
+@pytest.mark.parametrize("linha", ['RUN echo "a <<EOF"', "RUN echo $((1<<n))", "RUN cat <<<abc"])
+def test_o_que_parece_heredoc_nao_esconde_o_resto(tmp_path, linha):
+    assert validar(repo(tmp_path, f"{FROM}{linha}\nUSER root\n")) == (
+        1,
+        ["ERRO x: rootless: true, mas o último USER é root"],
+    )
+
+
+def test_from_com_platform_passa(tmp_path):
+    dockerfile = FROM.replace("FROM ", "FROM --platform=linux/amd64 ")
+    assert validar(repo(tmp_path, dockerfile)) == (0, [])
+
+
+@pytest.mark.parametrize("linha", ["FROM --platform=linux/amd64", "FROM"])
+def test_from_sem_imagem_reprova(tmp_path, linha):
+    assert validar(repo(tmp_path, linha + "\n")) == (1, ["ERRO x: FROM sem imagem"])
+
+
+@pytest.mark.parametrize("statements", ["{}", '""', "null", "1"])
+def test_vex_statements_nao_lista_reprova(tmp_path, statements):
+    caminho = repo(tmp_path, FROM, vex=f'{{"statements": {statements}}}')
+    assert validar(caminho) == (1, ["ERRO x: vex.json: statements não é uma lista"])

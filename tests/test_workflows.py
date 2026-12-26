@@ -123,14 +123,16 @@ def publica(passo):
     """Passo que escreve fora do runner: registry, assinatura, atestado ou code scanning."""
     return bool(
         re.search(r"cosign|attest|upload-sarif", passo.get("uses", ""))
-        or re.search(r"\bcosign\b|\bdocker (image )?push\b", passo.get("run", ""))
+        or re.search(
+            r"\bcosign\b|\bdocker (image )?push\b|\bimagetools create\b", passo.get("run", "")
+        )
     )
 
 
 def test_publicacao_so_com_input_publicar():
     publicadores = [p for p in passos() if publica(p)]
-    # push, instalação do cosign, assinatura, dois atestados e SARIF.
-    assert len(publicadores) == 6
+    # push, instalação do cosign, assinatura, dois atestados, tag móvel e SARIF.
+    assert len(publicadores) == 7
     so_na_main = "inputs.publicar && github.ref == 'refs/heads/main'"
     for passo in publicadores:
         sarif = "upload-sarif" in passo.get("uses", "")
@@ -498,3 +500,105 @@ def test_relatorio_falha_o_job_depois_do_deploy():
     assert steps[-2]["uses"].startswith("actions/deploy-pages@")
     assert ultimo["if"] == "steps.entrada.outputs.falhas != ''"
     assert "exit 1" in ultimo["run"]
+
+
+def passos_cadeia():
+    return ler("cadeia.yml")["jobs"]["cadeia"]["steps"]
+
+
+def indice(trecho, chave="run"):
+    (i,) = [i for i, p in enumerate(passos_cadeia()) if trecho in p.get(chave, "")]
+    return i
+
+
+def test_containerd_image_store_antes_do_build():
+    # Sem ele o Copa não corrige imagem só local.
+    liga = indice("containerd-snapshotter")
+    run = passos_cadeia()[liga]["run"]
+    assert "/etc/docker/daemon.json" in run
+    assert run.index("systemctl restart docker") < run.index("io.containerd.snapshotter")
+    buildx = indice("docker/setup-buildx-action@", "uses")
+    assert liga < buildx < indice("make cadeia")
+    assert passos_cadeia()[buildx]["with"] == {"driver": "docker"}
+
+
+def test_sbom_atestado_por_actions_attest():
+    assert not [p for p in passos() if p.get("uses", "").startswith("actions/attest-sbom@")]
+    (passo,) = [p for p in passos() if p.get("uses", "").startswith("actions/attest@")]
+    assert passo["with"] == {
+        "subject-name": "ghcr.io/gleitoncampos/${{ inputs.imagem }}",
+        "subject-digest": "${{ steps.push.outputs.digest }}",
+        "sbom-path": "out/${{ inputs.imagem }}/sbom.spdx.json",
+        "push-to-registry": True,
+    }
+
+
+def test_tag_movel_so_depois_de_assinar_e_atestar():
+    movel = indice("imagetools create")
+    assert movel > max(
+        indice("docker push"),
+        indice("cosign sign"),
+        indice("actions/attest-build-provenance@", "uses"),
+        indice("actions/attest@", "uses"),
+    )
+
+
+DOCKER_REGISTRO = """#!/bin/bash
+echo "$*" >> "$REGISTRO"
+case "$*" in
+  "image inspect"*) printf 'ghcr.io/gleitoncampos/alfa@sha256:%064d\\n' 1 ;;
+  "buildx imagetools inspect"*) echo "$DIGEST_REMOTO" ;;
+esac
+"""
+
+DIGEST = "sha256:" + "0" * 63 + "1"
+
+
+def rodar_publicacao(tmp_path, trecho, **env):
+    """Roda o `run:` que contém `trecho` com um docker falso; devolve processo e chamadas."""
+    imagem = tmp_path / "images" / "alfa"
+    imagem.mkdir(parents=True)
+    (imagem / "image.yaml").write_text('tag: "1.2"\n')
+    binario = tmp_path / "docker"
+    binario.write_text(DOCKER_REGISTRO)
+    binario.chmod(0o755)
+    caminho = os.pathsep.join([str(tmp_path), str(Path(sys.executable).parent), os.environ["PATH"]])
+    processo = subprocess.run(
+        ["bash", "-e", "-c", passos_cadeia()[indice(trecho)]["run"]],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "PATH": caminho,
+            "IMG": "alfa",
+            "RUN_NUMBER": "7",
+            "REGISTRO": str(tmp_path / "chamadas"),
+            "GITHUB_OUTPUT": str(tmp_path / "saida"),
+            **env,
+        },
+        capture_output=True,
+        text=True,
+    )
+    return processo, (tmp_path / "chamadas").read_text().splitlines()
+
+
+def test_push_so_da_tag_imutavel(tmp_path):
+    processo, chamadas = rodar_publicacao(tmp_path, "docker push")
+    assert processo.returncode == 0, processo.stderr
+    imutavel = "ghcr.io/gleitoncampos/alfa:1.2-r7"
+    assert chamadas[:2] == [f"tag homelab-images/alfa:patched {imutavel}", f"push {imutavel}"]
+    assert [c for c in chamadas if c.startswith("push ")] == [f"push {imutavel}"]
+    assert chamadas[2].endswith(imutavel)
+    assert (tmp_path / "saida").read_text() == f"digest={DIGEST}\n"
+
+
+@pytest.mark.parametrize("remoto, codigo", [(DIGEST, 0), ("sha256:" + "f" * 64, 1)])
+def test_tag_movel_aponta_para_o_digest_assinado(tmp_path, remoto, codigo):
+    processo, chamadas = rodar_publicacao(
+        tmp_path, "imagetools create", DIGEST=DIGEST, DIGEST_REMOTO=remoto
+    )
+    assert processo.returncode == codigo, processo.stderr
+    repo = "ghcr.io/gleitoncampos/alfa"
+    assert chamadas[0] == (
+        f"buildx imagetools create --prefer-index=false -t {repo}:1.2 {repo}@{DIGEST}"
+    )
+    assert chamadas[1].startswith(f"buildx imagetools inspect {repo}:1.2 ")

@@ -48,18 +48,44 @@ def checar_campos(dados, campos, prefixo=""):
             yield f"campo {prefixo}{campo} deve ser {esperado}"
 
 
+PALAVRA = re.compile(r"""(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s"'\\])+""")
+HEREDOC = re.compile(r"""\d*<<(-?)(["']?)([A-Za-z_][\w.-]*)\2""")
+
+
+def instrucoes(conteudo):
+    """Uma instrução por item: junta continuações e salta comentários e corpos de heredoc."""
+    linhas = iter(conteudo.splitlines())
+    partes = []
+    for linha in linhas:
+        if not linha.strip() or linha.lstrip().startswith("#"):
+            continue
+        if linha.rstrip().endswith("\\"):
+            partes.append(linha.rstrip()[:-1])
+            continue
+        instrucao, partes = "".join([*partes, linha]), []
+        yield instrucao
+        if instrucao.split()[0].upper() not in ("RUN", "COPY", "ADD"):
+            continue
+        for palavra in PALAVRA.findall(instrucao):
+            if heredoc := HEREDOC.fullmatch(palavra):
+                for corpo in linhas:
+                    if (corpo.lstrip("\t") if heredoc[1] else corpo) == heredoc[3]:
+                        break
+    if partes:
+        yield "".join(partes)
+
+
 def ler_dockerfile(caminho):
     """Devolve (imagens externas dos FROM, imagem e último USER do estágio final)."""
     externas, estagios, estagio = [], {}, {"imagem": None, "usuario": None}
-    for linha in caminho.read_text().splitlines():
-        partes = linha.split()
-        if len(partes) < 2:
-            continue
+    for partes in filter(None, map(str.split, instrucoes(caminho.read_text()))):
         instrucao = partes[0].upper()
-        if instrucao == "USER":
+        if instrucao == "USER" and len(partes) > 1:
             estagio["usuario"] = partes[1]
         elif instrucao == "FROM":
             args = [p for p in partes[1:] if not p.startswith("--")]
+            if not args:
+                raise ValueError("FROM sem imagem")
             anterior = estagios.get(args[0].lower())
             if anterior:
                 estagio = dict(anterior)  # herda a imagem e o USER
@@ -138,14 +164,17 @@ def validar_image_yaml(diretorio):
         return
 
     dockerfile = diretorio / "Dockerfile"
-    yield from validar_tag_e_from(dados, dockerfile)
+    try:
+        yield from validar_tag_e_from(dados, dockerfile)
 
-    if dados["rootless"] is not True:
-        yield from validar_rootless(dados["rootless"])
-    elif dockerfile.is_file():
-        usuario = ler_dockerfile(dockerfile)[2]
-        if usuario and usuario.split(":")[0] in ("root", "0"):
-            yield f"rootless: true, mas o último USER é {usuario}"
+        if dados["rootless"] is not True:
+            yield from validar_rootless(dados["rootless"])
+        elif dockerfile.is_file():
+            usuario = ler_dockerfile(dockerfile)[2]
+            if usuario and usuario.split(":")[0] in ("root", "0"):
+                yield f"rootless: true, mas o último USER é {usuario}"
+    except ValueError as erro:
+        yield str(erro)
 
 
 def data_iso(v):
@@ -164,6 +193,9 @@ def validar_vex(diretorio):
         return
     try:
         statements = json.loads(caminho.read_text()).get("statements", [])
+        if not isinstance(statements, list):
+            yield "vex.json: statements não é uma lista"
+            return
         for n, statement in enumerate(statements, 1):
             if not data_iso(statement.get("validade")):
                 nome = statement.get("vulnerability", {}).get("name", f"statement {n}")
