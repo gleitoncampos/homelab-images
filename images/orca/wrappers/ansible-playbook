@@ -1,0 +1,6 @@
+#!/bin/bash
+# Wrapper do ansible-playbook no container do Orca (/usr/local/bin vem antes de /usr/bin).
+# Sem o NAS, inventário, group_vars locais e vault somem e o Ansible roda calado
+# com os defaults: o homelab-guard recusa antes.
+/usr/local/bin/homelab-guard || exit 1
+exec /usr/bin/ansible-playbook "$@"
