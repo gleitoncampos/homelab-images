@@ -13,7 +13,8 @@ def makefile():
 
 def test_patch_tolera_falha_do_copa():
     receita = re.search(r"^patch:.*\n((?:\t.*\n)+)", makefile(), re.MULTILINE)[1]
-    assert re.search(r'\|\| \{ echo "AVISO copa falhou"; docker tag [^;]+; \}', receita)
+    aviso = 'echo "::warning::copa falhou para $(IMG); imagem segue sem patch"'
+    assert re.search(rf"\|\| \{{ {re.escape(aviso)}; docker tag [^;]+; \}}", receita)
 
 
 def test_ferramentas_pinadas():

@@ -8,8 +8,13 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: rescan
+  cancel-in-progress: false
+
 jobs:
   rescan:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -22,7 +27,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: pip install -r requirements-dev.txt
+      - run: pip install --require-hashes -r requirements-ci.txt
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -51,12 +56,15 @@ jobs:
               if ! docker buildx imagetools inspect "$repo:$tag" > /dev/null 2> "$RUNNER_TEMP/inspect.err"; then
                 cat "$RUNNER_TEMP/inspect.err" >&2
                 # Só "não encontrado" é imagem não publicada; autenticação, rede etc. são falha.
-                grep -qiE 'manifest_unknown|not found|404' "$RUNNER_TEMP/inspect.err" || exit 1
+                grep -qiE 'manifest[ _]unknown' "$RUNNER_TEMP/inspect.err" \
+                  || grep -qF "$repo:$tag: not found" "$RUNNER_TEMP/inspect.err" || exit 1
                 echo "$nome: não publicada, pulada"
                 exit 0
               fi
               docker pull "$repo:$tag"
               "${trivy[@]}" image --image-src docker --format json "$repo:$tag" > "$RUNNER_TEMP/trivy.json"
+              # O disco do runner não comporta todas as imagens.
+              docker image rm "$repo:$tag" > /dev/null 2>&1 || true
               # Só saída 1 com resumo gravado é bloqueio do gate; o resto é erro.
               rm -f "$RUNNER_TEMP/resumo.json"
               rc=0
@@ -80,7 +88,7 @@ jobs:
 
   relatorio:
     needs: rescan
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read
       packages: read

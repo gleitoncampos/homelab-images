@@ -56,6 +56,11 @@ def avaliar(scan, statements, hoje):
                     resumo["sem_correcao"].append(item)
                 elif resultado.get("Class") == "os-pkgs":
                     resumo["bloqueios"].append(item)
+                    print(
+                        f"BLOQUEIO {item['id']} {item['pacote']} {v['InstalledVersion']}"
+                        f" -> {item['corrigida_em']}",
+                        file=sys.stderr,
+                    )
                 else:
                     resumo["aguardando_upstream"].append(item)
     citadas = dict.fromkeys(s["vulnerability"]["name"] for s in statements)

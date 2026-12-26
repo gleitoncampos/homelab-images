@@ -8,6 +8,7 @@ on:
       - scripts/**
       - docker-bake.hcl
       - Makefile
+      - requirements-ci.txt
       - .github/workflows/cadeia.yml
   workflow_dispatch:
     inputs:
@@ -21,6 +22,7 @@ permissions: {}
 concurrency:
   # Um grupo por imagem despachada; push (imagem vazia) fica num grupo só.
   group: publicar-${{ github.ref }}-${{ inputs.imagem }}
+  queue: max
 
 jobs:
   matriz:
@@ -44,6 +46,11 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           if [ -n "$IMAGEM" ]; then
+            # O valor vira argumento do make, que expande `$(shell ...)`.
+            if [[ ! "$IMAGEM" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || [ ! -d "images/$IMAGEM" ]; then
+              echo "::error::imagem inválida"
+              exit 1
+            fi
             imagens=$(jq -cn --arg imagem "$IMAGEM" '[$imagem]')
           elif [ "$EVENTO" = workflow_dispatch ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
             imagens=$(python3 scripts/matriz.py --arquivos /dev/null --todas)

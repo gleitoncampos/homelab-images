@@ -5,8 +5,7 @@
 Fábrica de imagens de container endurecidas de um homelab: cada imagem é construída, corrigida,
 verificada, assinada e publicada em `ghcr.io/gleitoncampos/<nome>` por uma pipeline do GitHub.
 
-> Em construção. Por enquanto existem a estrutura e o validador; nenhuma imagem foi publicada. A
-> cadeia, o relatório e a assinatura descritos abaixo entram nos próximos PRs.
+> A cadeia, o relatório e a assinatura estão prontos; ainda não há imagem em `images/`.
 
 ## O que tem aqui
 
@@ -31,7 +30,8 @@ scripts/        # ferramentas da fábrica
 8. Publicação no GHCR, assinatura cosign keyless e atestações.
 9. SARIF na aba Security e dados do relatório.
 
-Em PR, a cadeia vai até o passo 6 e não publica.
+Em PR, a cadeia vai até o passo 6, gera o SBOM e não publica: provenance, publicação, assinatura,
+atestações e SARIF ficam para a `main`.
 
 O gate bloqueia CVE CRITICAL ou HIGH de pacote do sistema operacional que já tenha correção e
 sobre depois do patch. CVE de aplicação com correção fica como "aguardando upstream". CVE sem
@@ -63,7 +63,7 @@ Troque `<nome>`, `<tag>` e `<digest>` pelos valores do relatório:
 cosign verify \
   --certificate-identity=https://github.com/gleitoncampos/homelab-images/.github/workflows/cadeia.yml@refs/heads/main \
   --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
-  ghcr.io/gleitoncampos/<nome>:<tag>@sha256:<digest>
+  ghcr.io/gleitoncampos/<nome>:<tag>@<digest>
 ```
 
 A identidade é exata: só passa o que foi assinado pelo workflow `cadeia.yml` na branch `main`.

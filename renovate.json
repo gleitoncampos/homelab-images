@@ -35,7 +35,9 @@
   ],
   "packageRules": [
     {
-      "description": "Só digest entra sozinho",
+      "description": "Só digest de imagem base entra sozinho",
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["images/**"],
       "matchUpdateTypes": ["digest", "pinDigest"],
       "automerge": true,
       "platformAutomerge": true

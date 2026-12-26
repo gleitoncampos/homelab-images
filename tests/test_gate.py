@@ -24,7 +24,8 @@ def gate(tmp_path, trivy, vex="ausente", hoje="2026-12-26"):
         capture_output=True,
         text=True,
     )
-    assert proc.stderr == ""
+    assert all(linha.startswith("BLOQUEIO ") for linha in proc.stderr.splitlines())
+    assert bool(proc.stderr) == (proc.returncode == 1)
     return proc.returncode, json.loads(saida.read_text())
 
 
@@ -37,6 +38,24 @@ def resumo(severidade=None, **buckets):
 
 def test_os_high_com_correcao_bloqueia(tmp_path):
     assert gate(tmp_path, "os_high_com_correcao") == (1, resumo("HIGH", bloqueios=[ITEM]))
+
+
+def test_bloqueio_diz_o_motivo_no_stderr(tmp_path, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(RAIZ / "scripts"))
+    import gate as modulo
+
+    args = [
+        "gate.py",
+        "--trivy", str(FIXTURES / "os_high_com_correcao.json"),
+        "--vex", str(FIXTURES / "ausente.json"),
+        "--saida", str(tmp_path / "resumo.json"),
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    assert modulo.main() == 1
+    instalada = json.loads((FIXTURES / "os_high_com_correcao.json").read_text())["Results"][0][
+        "Vulnerabilities"
+    ][0]["InstalledVersion"]
+    assert capsys.readouterr().err == f"BLOQUEIO CVE-2026-0001 libx {instalada} -> 1.1\n"
 
 
 def test_os_critical_sem_correcao_nao_bloqueia(tmp_path):

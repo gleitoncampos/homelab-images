@@ -43,6 +43,10 @@ def test_cadeia_alterada_reconstroi_todas(tmp_path):
     assert matriz(tmp_path, ".github/workflows/cadeia.yml") == ["alfa", "beta"]
 
 
+def test_requirements_do_ci_reconstroi_todas(tmp_path):
+    assert matriz(tmp_path, "requirements-ci.txt") == ["alfa", "beta"]
+
+
 def test_readme_nao_reconstroi_nada(tmp_path):
     assert matriz(tmp_path, "README.md") == []
 

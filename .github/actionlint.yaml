@@ -1,0 +1,5 @@
+# O actionlint 1.7.12 ainda não conhece `concurrency.queue`, que o GitHub documenta (single|max).
+paths:
+  .github/workflows/publicar.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

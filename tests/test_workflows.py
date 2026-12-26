@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
@@ -130,8 +131,22 @@ def test_publicacao_so_com_input_publicar():
     publicadores = [p for p in passos() if publica(p)]
     # push, instalação do cosign, assinatura, dois atestados e SARIF.
     assert len(publicadores) == 6
+    so_na_main = "inputs.publicar && github.ref == 'refs/heads/main'"
     for passo in publicadores:
-        assert "inputs.publicar" in passo.get("if", ""), passo
+        sarif = "upload-sarif" in passo.get("uses", "")
+        assert passo.get("if") == (f"always() && {so_na_main}" if sarif else so_na_main), passo
+    condicionais = [p["if"] for p in passos() if "inputs.publicar" in p.get("if", "")]
+    assert all(so_na_main in c for c in condicionais), condicionais
+
+
+def test_artefato_sobe_mesmo_com_falha_e_estado_so_em_sucesso():
+    steps = ler("cadeia.yml")["jobs"]["cadeia"]["steps"]
+    (envia,) = [p for p in steps if p.get("uses", "").startswith("actions/upload-artifact@")]
+    assert envia["if"] == "always()"
+    # Sem `overwrite`, o re-run de job que falhou esbarra no artefato já enviado.
+    assert envia["with"]["overwrite"] is True
+    (escreve,) = [p for p in steps if "estado.json" in p.get("run", "")]
+    assert "if" not in escreve
 
 
 def test_packages_write_so_onde_publica():
@@ -156,6 +171,13 @@ def test_packages_write_so_onde_publica():
 
 def test_publicar_so_na_main():
     assert ler("publicar.yml")[True]["push"]["branches"] == ["main"]
+
+
+def test_push_dispara_nos_arquivos_comuns_da_matriz(monkeypatch):
+    monkeypatch.syspath_prepend(str(WORKFLOWS.parent.parent / "scripts"))
+    from matriz import COMUNS
+
+    assert set(COMUNS) <= set(ler("publicar.yml")[True]["push"]["paths"])
 
 
 def test_dispatch_so_publica_da_main():
@@ -202,7 +224,15 @@ def test_rescan_dispara_publicar_so_com_actions_write():
     assert 'gh workflow run publicar.yml --ref main -f imagem="$nome"' in passo["run"]
     assert passo["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert rescan["jobs"]["relatorio"]["needs"] == "rescan"
-    assert rescan["jobs"]["relatorio"]["if"] == "${{ !cancelled() }}"
+    assert rescan["jobs"]["relatorio"]["if"] == (
+        "${{ !cancelled() && github.ref == 'refs/heads/main' }}"
+    )
+
+
+def test_rescan_so_na_main_e_sem_duplicata():
+    rescan = ler("rescan.yml")
+    assert rescan["jobs"]["rescan"]["if"] == "github.ref == 'refs/heads/main'"
+    assert rescan["concurrency"] == {"group": "rescan", "cancel-in-progress": False}
 
 
 def test_pages_permissoes_minimas():
@@ -263,6 +293,8 @@ def test_renovate_automerge_so_digest():
     for regra in com_automerge:
         assert regra["matchUpdateTypes"]
         assert set(regra["matchUpdateTypes"]) <= {"digest", "pinDigest"}
+        assert regra.get("matchManagers") == ["dockerfile"]
+        assert regra.get("matchFileNames") == ["images/**"]
 
 
 def test_concurrency_do_publicar_por_imagem():
@@ -271,6 +303,60 @@ def test_concurrency_do_publicar_por_imagem():
     assert "${{ inputs.imagem }}" in concurrency["group"]
     assert "${{ github.ref }}" in concurrency["group"]
     assert concurrency.get("cancel-in-progress", False) is False
+    # Sem `queue: max`, um pendente novo cancela o anterior do mesmo grupo.
+    assert concurrency["queue"] == "max"
+
+
+def rodar_matriz(tmp_path, imagem):
+    """Roda o passo da matriz do dispatch com o input `imagem`."""
+    for nome in ("alfa", "Maiuscula", "$(shell id)"):
+        (tmp_path / "images" / nome).mkdir(parents=True)
+    (run,) = [p["run"] for p in ler("publicar.yml")["jobs"]["matriz"]["steps"] if "run" in p]
+    saida = tmp_path / "github_output"
+    saida.touch()
+    processo = subprocess.run(
+        ["bash", "-e", "-c", run],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "IMAGEM": imagem,
+            "EVENTO": "workflow_dispatch",
+            "GITHUB_OUTPUT": str(saida),
+        },
+        capture_output=True,
+        text=True,
+    )
+    return processo, saida.read_text()
+
+
+def test_dispatch_aceita_imagem_existente(tmp_path):
+    processo, saida = rodar_matriz(tmp_path, "alfa")
+    assert (processo.returncode, saida) == (0, 'imagens=["alfa"]\n'), processo.stderr
+
+
+@pytest.mark.parametrize("imagem", ["$(shell id)", "Maiuscula", "nao-existe", "alfa/.."])
+def test_dispatch_recusa_imagem_invalida(tmp_path, imagem):
+    processo, saida = rodar_matriz(tmp_path, imagem)
+    assert processo.returncode == 1
+    assert "::error::imagem inválida" in processo.stdout
+    assert saida == ""
+
+
+def test_jobs_instalam_dependencia_com_hash():
+    for nome in ("cadeia.yml", "relatorio.yml", "rescan.yml"):
+        instalacoes = [
+            linha.strip()
+            for job in ler(nome)["jobs"].values()
+            for p in job.get("steps", [])
+            for linha in p.get("run", "").splitlines()
+            if "pip install" in linha
+        ]
+        assert instalacoes == ["pip install --require-hashes -r requirements-ci.txt"], nome
+    raiz = WORKFLOWS.parent.parent
+    ci = (raiz / "requirements-ci.txt").read_text().replace("\\\n", " ").split()
+    assert ci[0] in (raiz / "requirements-dev.txt").read_text().split()
+    assert ci[0].startswith("pyyaml==")
+    assert ci[1:] and all(re.fullmatch(r"--hash=sha256:[0-9a-f]{64}", h) for h in ci[1:])
 
 
 DOCKER_FALSO = """#!/bin/bash
@@ -281,12 +367,16 @@ case "$1" in
       *a-auth*) echo "ERROR: unexpected status: 401 Unauthorized" >&2; exit 1 ;;
       *c-naopub*) echo "ERROR: $4: not found" >&2; exit 1 ;;
       *c-manifesto*) echo "ERROR: MANIFEST_UNKNOWN: manifest unknown" >&2; exit 1 ;;
+      *g-rede*) echo "ERROR: read tcp 10.0.0.1:40412->10.0.0.2:443: connection reset by peer" >&2; exit 1 ;;
+      *h-helper*) echo 'ERROR: exec: "docker-credential-x": executable file not found in $PATH' >&2; exit 1 ;;
     esac ;;
   pull)
     [[ $2 != *b-pull* ]] || exit 1
     echo "pull $2" ;;
   image)
-    if [[ "$4" == *RepoDigests* ]]; then
+    if [[ $2 == rm ]]; then
+      echo "$ref" >> "$RUNNER_TEMP/removidas"
+    elif [[ "$4" == *RepoDigests* ]]; then
       printf '%s@sha256:%064d\\n' "${ref%:*}" 1
     else
       echo 1000
@@ -302,7 +392,7 @@ case "$1" in
 esac
 """
 
-IMAGENS_FALSAS = ("a-auth", "b-gate2", "b-pull", "c-manifesto", "c-naopub", "d-bloqueada", "e-limpa", "f-artefato")
+IMAGENS_FALSAS = ("a-auth", "b-gate2", "b-pull", "c-manifesto", "c-naopub", "d-bloqueada", "e-limpa", "f-artefato", "g-rede", "h-helper")
 
 
 def rodar_loop(tmp_path, workflow, job):
@@ -339,6 +429,9 @@ def rodar_loop(tmp_path, workflow, job):
             }
         )
     )
+    # Artefato de cadeia que falhou: sobe sem estado.json.
+    (temp / "artefatos" / "cadeia-e-limpa").mkdir()
+    (temp / "artefatos" / "cadeia-e-limpa" / "resumo.json").write_text("{}")
     (binarios / "docker").write_text(DOCKER_FALSO)
     (binarios / "gh").write_text('#!/bin/bash\necho "gh $*"\n')
     for binario in binarios.iterdir():
@@ -361,27 +454,33 @@ def rodar_loop(tmp_path, workflow, job):
     return processo, temp, saida.read_text()
 
 
+def removidas(temp):
+    linhas = (temp / "removidas").read_text().splitlines()
+    return [linha.removeprefix("ghcr.io/gleitoncampos/") for linha in linhas]
+
+
 def erros(log):
     return re.findall(r"^::error::([^:]+):", log, re.MULTILINE)
 
 
 def test_rescan_falha_de_uma_imagem_nao_interrompe_as_outras(tmp_path):
-    processo, _, _ = rodar_loop(tmp_path, "rescan.yml", "rescan")
+    processo, temp, _ = rodar_loop(tmp_path, "rescan.yml", "rescan")
     log = processo.stdout
     assert processo.returncode == 1, processo.stderr
-    assert erros(log) == ["a-auth", "b-gate2", "b-pull"]
+    assert erros(log) == ["a-auth", "b-gate2", "b-pull", "g-rede", "h-helper"]
     assert re.findall(r"^gh .*imagem=(\S+)$", log, re.MULTILINE) == ["d-bloqueada"]
     assert "pull ghcr.io/gleitoncampos/e-limpa:1" in log
     for nome in ("c-manifesto", "c-naopub"):
         assert f"{nome}: não publicada, pulada" in log
+    assert removidas(temp) == ["b-gate2:1", "d-bloqueada:1", "e-limpa:1", "f-artefato:1"]
 
 
 def test_relatorio_falha_de_uma_imagem_nao_tira_as_outras_da_pagina(tmp_path):
     processo, temp, saida = rodar_loop(tmp_path, "relatorio.yml", "relatorio")
     # O passo passa para o Pages sair; quem derruba o job é o passo depois do deploy.
     assert processo.returncode == 0, processo.stderr
-    assert erros(processo.stdout) == ["a-auth", "b-gate2", "b-pull"]
-    assert saida == "falhas=a-auth b-gate2 b-pull\n"
+    assert erros(processo.stdout) == ["a-auth", "b-gate2", "b-pull", "g-rede", "h-helper"]
+    assert saida == "falhas=a-auth b-gate2 b-pull g-rede h-helper\n"
     dados = json.loads((temp / "site" / "dados.json").read_text())
     assert {i["nome"]: i["publicada"] for i in dados} == {
         "c-manifesto": False,
@@ -390,6 +489,7 @@ def test_relatorio_falha_de_uma_imagem_nao_tira_as_outras_da_pagina(tmp_path):
         "e-limpa": True,
         "f-artefato": False,
     }
+    assert removidas(temp) == ["b-gate2:1", "d-bloqueada:1", "e-limpa:1"]
 
 
 def test_relatorio_falha_o_job_depois_do_deploy():

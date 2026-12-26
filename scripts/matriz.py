@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-COMUNS = ("docker-bake.hcl", "Makefile", ".github/workflows/cadeia.yml")
+COMUNS = ("docker-bake.hcl", "Makefile", "requirements-ci.txt", ".github/workflows/cadeia.yml")
 
 
 def matriz(alterados, imagens, todas=False):

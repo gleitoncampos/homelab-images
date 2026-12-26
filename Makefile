@@ -148,7 +148,7 @@ patch: imagem $(COPA)
 	if [ "$$n" -gt 0 ]; then \
 		echo "$$n CVE de SO corrigível: copa patch $(BUILD)"; \
 		$(COPA) patch -i $(BUILD) -r $(OUT)/trivy-pre.json -t patched \
-			|| { echo "AVISO copa falhou"; docker tag $(BUILD) $(PATCHED); }; \
+			|| { echo "::warning::copa falhou para $(IMG); imagem segue sem patch"; docker tag $(BUILD) $(PATCHED); }; \
 	else \
 		echo "sem CVE de SO corrigível: docker tag $(BUILD) $(PATCHED)"; \
 		docker tag $(BUILD) $(PATCHED); \
