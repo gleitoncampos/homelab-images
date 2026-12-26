@@ -1,0 +1,92 @@
+name: publicar
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - images/**
+      - scripts/**
+      - docker-bake.hcl
+      - Makefile
+      - requirements-ci.txt
+      - .github/workflows/cadeia.yml
+  workflow_dispatch:
+    inputs:
+      imagem:
+        description: Nome do diretório em images/ (vazio publica todas)
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  # Um grupo por imagem despachada; push (imagem vazia) fica num grupo só.
+  group: publicar-${{ github.ref }}-${{ inputs.imagem }}
+  queue: max
+
+jobs:
+  matriz:
+    # O dispatch aceita qualquer branch, e só a main pode publicar.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      imagens: ${{ steps.matriz.outputs.imagens }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: matriz
+        env:
+          EVENTO: ${{ github.event_name }}
+          IMAGEM: ${{ inputs.imagem }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ -n "$IMAGEM" ]; then
+            # O valor vira argumento do make, que expande `$(shell ...)`.
+            if [[ ! "$IMAGEM" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || [ ! -d "images/$IMAGEM" ]; then
+              echo "::error::imagem inválida"
+              exit 1
+            fi
+            imagens=$(jq -cn --arg imagem "$IMAGEM" '[$imagem]')
+          elif [ "$EVENTO" = workflow_dispatch ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+            imagens=$(python3 scripts/matriz.py --arquivos /dev/null --todas)
+          else
+            git -c core.quotePath=false diff --name-only --no-renames "$BEFORE..$SHA" > "$RUNNER_TEMP/alterados"
+            imagens=$(python3 scripts/matriz.py --arquivos "$RUNNER_TEMP/alterados")
+          fi
+          echo "imagens=$imagens" >> "$GITHUB_OUTPUT"
+
+  imagens:
+    needs: matriz
+    if: github.ref == 'refs/heads/main' && needs.matriz.outputs.imagens != '[]'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        imagem: ${{ fromJSON(needs.matriz.outputs.imagens) }}
+    # O actionlint 1.7.12 ainda rejeita a forma `$/` que o zizmor pede.
+    uses: ./.github/workflows/cadeia.yml # zizmor: ignore[self-repository]
+    with:
+      imagem: ${{ matrix.imagem }}
+      publicar: true
+
+  # Roda mesmo com imagem que falhou: o relatório mostra o que de fato está publicado.
+  relatorio:
+    needs: [matriz, imagens]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      packages: read
+      pages: write
+      id-token: write
+    # O actionlint 1.7.12 ainda rejeita a forma `$/` que o zizmor pede.
+    uses: ./.github/workflows/relatorio.yml # zizmor: ignore[self-repository]

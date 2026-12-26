@@ -1,0 +1,10 @@
+upstream: registry.example.com/x
+tag: v3.13.2
+contexto_git: null
+visibilidade: publico
+rootless: true
+teste:
+  comando: ["--version"]
+  entrypoint: null
+  saida: "x, version"
+  tmpfs: []

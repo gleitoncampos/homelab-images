@@ -1,0 +1,63 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "dockerfile": {
+    "managerFilePatterns": ["images/**/Dockerfile"]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Versão do Copacetic no Makefile",
+      "managerFilePatterns": ["/^Makefile$/"],
+      "matchStrings": ["COPA_VERSAO := (?<currentValue>\\S+)"],
+      "depNameTemplate": "project-copacetic/copacetic",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Imagens das ferramentas no Makefile",
+      "managerFilePatterns": ["/^Makefile$/"],
+      "matchStrings": [
+        "_IMAGE := (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Tag do image.yaml de imagem de terceiro, com o mesmo depName do FROM",
+      "managerFilePatterns": ["/^images/[^/]+/image\\.yaml$/"],
+      "matchStrings": [
+        "(?:^|\\n)upstream:[ \\t]*[\"']?(?<depName>[^\\s\"'#]+)[\\s\\S]*?\\ntag:[ \\t]*[\"']?(?<currentValue>[^\\s\"'#]+)"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Só digest de imagem base entra sozinho",
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["images/**"],
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "automerge": true,
+      "platformAutomerge": true
+    },
+    {
+      "description": "Versão nova espera 3 dias e revisão. GHCR e Quay não informam data",
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "automerge": false,
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "Imagem própria não tem tag de upstream para acompanhar",
+      "matchPackageNames": ["proprio"],
+      "enabled": false
+    },
+    {
+      "description": "Dockerfile e image.yaml da mesma imagem no mesmo PR",
+      "matchFileNames": ["images/**"],
+      "additionalBranchPrefix": "{{parentDir}}-"
+    }
+  ]
+}

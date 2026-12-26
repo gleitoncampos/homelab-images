@@ -1,0 +1,9 @@
+{
+  "Results": [
+    {
+      "Target": "alvo",
+      "Class": "os-pkgs",
+      "Vulnerabilities": null
+    }
+  ]
+}

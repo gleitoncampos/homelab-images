@@ -1,0 +1,11 @@
+upstream: registry.example.com/x
+tag: v3.13.2
+contexto_git: null
+visibilidade: publico
+licenca: Apache-2.0
+rootless: {motivo: "", mitigacao: ["cap_drop: ALL"]}
+teste:
+  comando: ["--version"]
+  entrypoint: null
+  saida: "x, version"
+  tmpfs: []

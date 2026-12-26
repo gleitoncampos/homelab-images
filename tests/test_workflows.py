@@ -1,0 +1,500 @@
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+
+RECLAIMER = "insightsengineering/disk-space-reclaimer@dae9fabcb8febe09f6585471948acf9dc9a57489"
+RECLAIMER_ENTRADAS = (
+    "tools-cache",
+    "android",
+    "dotnet",
+    "haskell",
+    "large-packages",
+    "swap-storage",
+    "docker-images",
+)
+
+
+def ler(nome):
+    return yaml.safe_load((WORKFLOWS / nome).read_text())
+
+
+def todos():
+    arquivos = sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")])
+    assert {"cadeia.yml", "pr.yml"} <= {a.name for a in arquivos}
+    return {a.name: ler(a.name) for a in arquivos}
+
+
+def passos():
+    for workflow in todos().values():
+        for job in workflow["jobs"].values():
+            yield from job.get("steps", [])
+
+
+def test_permissions_vazio_no_topo():
+    for nome, workflow in todos().items():
+        if nome != "cadeia.yml":
+            assert workflow["permissions"] == {}, nome
+            for id_job, job in workflow["jobs"].items():
+                assert "permissions" in job, f"{nome}: {id_job}"
+
+
+def test_cadeia_nao_declara_permissions():
+    cadeia = ler("cadeia.yml")
+    assert "permissions" not in cadeia
+    for job in cadeia["jobs"].values():
+        assert "permissions" not in job
+
+
+def test_matriz_vazia_pula_imagens():
+    jobs = ler("pr.yml")["jobs"]
+    assert jobs["imagens"]["if"] == "needs.matriz.outputs.imagens != '[]'"
+    # Só failure e cancelled derrubam: skipped (matriz vazia) passa.
+    (passo,) = jobs["conclusion"]["steps"]
+    assert passo["if"] == (
+        "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')"
+    )
+    assert passo["run"] == "exit 1"
+
+
+def test_actions_pinadas_por_sha():
+    for nome, workflow in todos().items():
+        usos = []
+        for job in workflow["jobs"].values():
+            usos += [job.get("uses")] + [p.get("uses") for p in job.get("steps", [])]
+        for uso in filter(None, usos):
+            if not uso.startswith("./"):
+                assert re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", uso), f"{nome}: {uso}"
+        for linha in (WORKFLOWS / nome).read_text().splitlines():
+            if re.search(r"uses: (?!\./)", linha):
+                assert re.search(r" # v\d+\.\d+\.\d+$", linha), f"{nome}: {linha}"
+
+
+def test_reclaimer_e_o_primeiro_passo_do_build():
+    builds = [
+        job
+        for workflow in todos().values()
+        for job in workflow["jobs"].values()
+        if any("make cadeia" in p.get("run", "") for p in job.get("steps", []))
+    ]
+    assert builds
+    for job in builds:
+        primeiro = job["steps"][0]
+        assert primeiro["uses"] == RECLAIMER
+        assert primeiro["with"] == {entrada: True for entrada in RECLAIMER_ENTRADAS}
+
+
+def test_checkout_sem_credencial_persistida():
+    checkouts = [p for p in passos() if p.get("uses", "").startswith("actions/checkout@")]
+    assert checkouts
+    for passo in checkouts:
+        assert passo["with"]["persist-credentials"] is False
+
+
+def test_pr_nunca_publica():
+    pr = ler("pr.yml")
+    chamadas = [j for j in pr["jobs"].values() if j.get("uses", "").endswith("cadeia.yml")]
+    assert chamadas
+    for job in chamadas:
+        assert job["with"]["publicar"] is False
+        assert job["permissions"] == {"contents": "read"}
+    for job in pr["jobs"].values():
+        assert set(job["permissions"].values()) <= {"read"}
+    # `on` é booleano no YAML 1.1.
+    assert pr[True] == "pull_request"
+    assert ler("cadeia.yml")[True]["workflow_call"]["inputs"]["publicar"]["default"] is False
+
+
+def test_conclusion_depende_de_todos():
+    jobs = ler("pr.yml")["jobs"]
+    assert sorted(jobs["conclusion"]["needs"]) == sorted(set(jobs) - {"conclusion"})
+    assert jobs["conclusion"]["if"] == "always()"
+
+
+def publica(passo):
+    """Passo que escreve fora do runner: registry, assinatura, atestado ou code scanning."""
+    return bool(
+        re.search(r"cosign|attest|upload-sarif", passo.get("uses", ""))
+        or re.search(r"\bcosign\b|\bdocker (image )?push\b", passo.get("run", ""))
+    )
+
+
+def test_publicacao_so_com_input_publicar():
+    publicadores = [p for p in passos() if publica(p)]
+    # push, instalação do cosign, assinatura, dois atestados e SARIF.
+    assert len(publicadores) == 6
+    so_na_main = "inputs.publicar && github.ref == 'refs/heads/main'"
+    for passo in publicadores:
+        sarif = "upload-sarif" in passo.get("uses", "")
+        assert passo.get("if") == (f"always() && {so_na_main}" if sarif else so_na_main), passo
+    condicionais = [p["if"] for p in passos() if "inputs.publicar" in p.get("if", "")]
+    assert all(so_na_main in c for c in condicionais), condicionais
+
+
+def test_artefato_sobe_mesmo_com_falha_e_estado_so_em_sucesso():
+    steps = ler("cadeia.yml")["jobs"]["cadeia"]["steps"]
+    (envia,) = [p for p in steps if p.get("uses", "").startswith("actions/upload-artifact@")]
+    assert envia["if"] == "always()"
+    # Sem `overwrite`, o re-run de job que falhou esbarra no artefato já enviado.
+    assert envia["with"]["overwrite"] is True
+    (escreve,) = [p for p in steps if "estado.json" in p.get("run", "")]
+    assert "if" not in escreve
+
+
+def test_packages_write_so_onde_publica():
+    com_escrita = [
+        (nome, id_job)
+        for nome, workflow in todos().items()
+        for id_job, job in workflow["jobs"].items()
+        if job.get("permissions", {}).get("packages") == "write"
+    ]
+    assert com_escrita == [("publicar.yml", "imagens")]
+    job = ler("publicar.yml")["jobs"]["imagens"]
+    assert job["uses"] == "./.github/workflows/cadeia.yml"
+    assert job["with"]["publicar"] is True
+    assert job["permissions"] == {
+        "contents": "read",
+        "packages": "write",
+        "id-token": "write",
+        "attestations": "write",
+        "security-events": "write",
+    }
+
+
+def test_publicar_so_na_main():
+    assert ler("publicar.yml")[True]["push"]["branches"] == ["main"]
+
+
+def test_push_dispara_nos_arquivos_comuns_da_matriz(monkeypatch):
+    monkeypatch.syspath_prepend(str(WORKFLOWS.parent.parent / "scripts"))
+    from matriz import COMUNS
+
+    assert set(COMUNS) <= set(ler("publicar.yml")[True]["push"]["paths"])
+
+
+def test_dispatch_so_publica_da_main():
+    # O dispatch aceita qualquer branch; quem barra é o `if` de cada job.
+    jobs = ler("publicar.yml")["jobs"]
+    assert jobs["matriz"]["if"] == "github.ref == 'refs/heads/main'"
+    assert jobs["imagens"]["if"] == (
+        "github.ref == 'refs/heads/main' && needs.matriz.outputs.imagens != '[]'"
+    )
+
+
+def test_assinatura_por_digest():
+    (passo,) = [p for p in passos() if "cosign sign" in p.get("run", "")]
+    assert passo["env"]["DIGEST"] == "${{ steps.push.outputs.digest }}"
+    (comando,) = [l for l in passo["run"].splitlines() if "cosign sign" in l]
+    assert comando.strip() == 'cosign sign --yes "ghcr.io/gleitoncampos/$IMG@$DIGEST"'
+
+
+PERMISSOES_PAGES = {
+    "contents": "read",
+    "packages": "read",
+    "pages": "write",
+    "id-token": "write",
+}
+
+
+def jobs_com(chave, valor):
+    return [
+        (nome, id_job)
+        for nome, workflow in todos().items()
+        for id_job, job in workflow["jobs"].items()
+        if job.get("permissions", {}).get(chave) == valor
+    ]
+
+
+def test_rescan_dispara_publicar_so_com_actions_write():
+    rescan = ler("rescan.yml")
+    assert rescan[True]["schedule"] == [{"cron": "0 9 * * *"}]
+    assert "workflow_dispatch" in rescan[True]
+    assert jobs_com("actions", "write") == [("rescan.yml", "rescan")]
+    job = rescan["jobs"]["rescan"]
+    assert job["permissions"] == {"contents": "read", "packages": "read", "actions": "write"}
+    (passo,) = [p for p in job["steps"] if "gh workflow run" in p.get("run", "")]
+    assert 'gh workflow run publicar.yml --ref main -f imagem="$nome"' in passo["run"]
+    assert passo["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert rescan["jobs"]["relatorio"]["needs"] == "rescan"
+    assert rescan["jobs"]["relatorio"]["if"] == (
+        "${{ !cancelled() && github.ref == 'refs/heads/main' }}"
+    )
+
+
+def test_rescan_so_na_main_e_sem_duplicata():
+    rescan = ler("rescan.yml")
+    assert rescan["jobs"]["rescan"]["if"] == "github.ref == 'refs/heads/main'"
+    assert rescan["concurrency"] == {"group": "rescan", "cancel-in-progress": False}
+
+
+def test_pages_permissoes_minimas():
+    relatorio = ler("relatorio.yml")
+    assert "workflow_call" in relatorio[True]
+    (job,) = relatorio["jobs"].values()
+    assert job["permissions"] == PERMISSOES_PAGES
+    assert job["concurrency"] == "pages"
+    assert job["environment"]["name"] == "github-pages"
+    chamadas = [("publicar.yml", "relatorio"), ("rescan.yml", "relatorio")]
+    assert jobs_com("pages", "write") == sorted([*chamadas, ("relatorio.yml", "relatorio")])
+    for nome, id_job in chamadas:
+        chamada = ler(nome)["jobs"][id_job]
+        assert chamada["uses"] == "./.github/workflows/relatorio.yml"
+        assert chamada["permissions"] == PERMISSOES_PAGES
+    publicar = ler("publicar.yml")["jobs"]["relatorio"]
+    assert publicar["needs"] == ["matriz", "imagens"]
+    assert publicar["if"] == "${{ !cancelled() && github.ref == 'refs/heads/main' }}"
+
+
+def test_rescan_e_relatorio_logam_no_ghcr():
+    for nome, id_job in (("rescan.yml", "rescan"), ("relatorio.yml", "relatorio")):
+        job = ler(nome)["jobs"][id_job]
+        assert job["permissions"]["packages"] == "read"
+        steps = job["steps"]
+        logins = [
+            i
+            for i, p in enumerate(steps)
+            if p.get("uses", "").startswith("docker/login-action@")
+            and p["with"]["registry"] == "ghcr.io"
+        ]
+        scans = [
+            i for i, p in enumerate(steps) if re.search(r"(?i)trivy\S*\s+image\b", p.get("run", ""))
+        ]
+        assert logins and scans, nome
+        assert logins[0] < scans[0], nome
+
+
+def test_estado_json_sempre_gerado():
+    steps = ler("cadeia.yml")["jobs"]["cadeia"]["steps"]
+    ((escreve, passo),) = [
+        (i, p) for i, p in enumerate(steps) if "estado.json" in p.get("run", "")
+    ]
+    (envia,) = [
+        i for i, p in enumerate(steps) if p.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    assert "if" not in passo
+    assert escreve < envia
+    for chave in ("nome", "digest", "user", "data_scan", "publicada"):
+        assert re.search(rf"\b{chave}:", passo["run"]), chave
+
+
+def test_renovate_automerge_so_digest():
+    renovate = json.loads((WORKFLOWS.parent.parent / "renovate.json").read_text())
+    assert "automerge" not in renovate
+    com_automerge = [r for r in renovate["packageRules"] if r.get("automerge") is True]
+    assert com_automerge
+    for regra in com_automerge:
+        assert regra["matchUpdateTypes"]
+        assert set(regra["matchUpdateTypes"]) <= {"digest", "pinDigest"}
+        assert regra.get("matchManagers") == ["dockerfile"]
+        assert regra.get("matchFileNames") == ["images/**"]
+
+
+def test_concurrency_do_publicar_por_imagem():
+    # O GitHub guarda um só run pendente por grupo: um grupo único perderia republicações do rescan.
+    concurrency = ler("publicar.yml")["concurrency"]
+    assert "${{ inputs.imagem }}" in concurrency["group"]
+    assert "${{ github.ref }}" in concurrency["group"]
+    assert concurrency.get("cancel-in-progress", False) is False
+    # Sem `queue: max`, um pendente novo cancela o anterior do mesmo grupo.
+    assert concurrency["queue"] == "max"
+
+
+def rodar_matriz(tmp_path, imagem):
+    """Roda o passo da matriz do dispatch com o input `imagem`."""
+    for nome in ("alfa", "Maiuscula", "$(shell id)"):
+        (tmp_path / "images" / nome).mkdir(parents=True)
+    (run,) = [p["run"] for p in ler("publicar.yml")["jobs"]["matriz"]["steps"] if "run" in p]
+    saida = tmp_path / "github_output"
+    saida.touch()
+    processo = subprocess.run(
+        ["bash", "-e", "-c", run],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "IMAGEM": imagem,
+            "EVENTO": "workflow_dispatch",
+            "GITHUB_OUTPUT": str(saida),
+        },
+        capture_output=True,
+        text=True,
+    )
+    return processo, saida.read_text()
+
+
+def test_dispatch_aceita_imagem_existente(tmp_path):
+    processo, saida = rodar_matriz(tmp_path, "alfa")
+    assert (processo.returncode, saida) == (0, 'imagens=["alfa"]\n'), processo.stderr
+
+
+@pytest.mark.parametrize("imagem", ["$(shell id)", "Maiuscula", "nao-existe", "alfa/.."])
+def test_dispatch_recusa_imagem_invalida(tmp_path, imagem):
+    processo, saida = rodar_matriz(tmp_path, imagem)
+    assert processo.returncode == 1
+    assert "::error::imagem inválida" in processo.stdout
+    assert saida == ""
+
+
+def test_jobs_instalam_dependencia_com_hash():
+    for nome in ("cadeia.yml", "relatorio.yml", "rescan.yml"):
+        instalacoes = [
+            linha.strip()
+            for job in ler(nome)["jobs"].values()
+            for p in job.get("steps", [])
+            for linha in p.get("run", "").splitlines()
+            if "pip install" in linha
+        ]
+        assert instalacoes == ["pip install --require-hashes -r requirements-ci.txt"], nome
+    raiz = WORKFLOWS.parent.parent
+    ci = (raiz / "requirements-ci.txt").read_text().replace("\\\n", " ").split()
+    assert ci[0] in (raiz / "requirements-dev.txt").read_text().split()
+    assert ci[0].startswith("pyyaml==")
+    assert ci[1:] and all(re.fullmatch(r"--hash=sha256:[0-9a-f]{64}", h) for h in ci[1:])
+
+
+DOCKER_FALSO = """#!/bin/bash
+ref=${@: -1}
+case "$1" in
+  buildx)
+    case "$4" in
+      *a-auth*) echo "ERROR: unexpected status: 401 Unauthorized" >&2; exit 1 ;;
+      *c-naopub*) echo "ERROR: $4: not found" >&2; exit 1 ;;
+      *c-manifesto*) echo "ERROR: MANIFEST_UNKNOWN: manifest unknown" >&2; exit 1 ;;
+      *g-rede*) echo "ERROR: read tcp 10.0.0.1:40412->10.0.0.2:443: connection reset by peer" >&2; exit 1 ;;
+      *h-helper*) echo 'ERROR: exec: "docker-credential-x": executable file not found in $PATH' >&2; exit 1 ;;
+    esac ;;
+  pull)
+    [[ $2 != *b-pull* ]] || exit 1
+    echo "pull $2" ;;
+  image)
+    if [[ $2 == rm ]]; then
+      echo "$ref" >> "$RUNNER_TEMP/removidas"
+    elif [[ "$4" == *RepoDigests* ]]; then
+      printf '%s@sha256:%064d\\n' "${ref%:*}" 1
+    else
+      echo 1000
+    fi ;;
+  run)
+    case "$ref" in
+      *b-gate2*) echo '{"Results": [], "marca": "GATE2"}' ;;
+      *d-bloqueada*)
+        echo '{"Results": [{"Class": "os-pkgs", "Vulnerabilities": [{"VulnerabilityID": "CVE-0",' \\
+          '"PkgName": "p", "InstalledVersion": "1", "Severity": "HIGH", "FixedVersion": "2"}]}]}' ;;
+      *) echo '{"Results": []}' ;;
+    esac ;;
+esac
+"""
+
+IMAGENS_FALSAS = ("a-auth", "b-gate2", "b-pull", "c-manifesto", "c-naopub", "d-bloqueada", "e-limpa", "f-artefato", "g-rede", "h-helper")
+
+
+def rodar_loop(tmp_path, workflow, job):
+    """Roda o `run:` que consulta o registro, com docker e gh falsos e imagens fictícias."""
+    raiz = WORKFLOWS.parent.parent
+    repo, binarios, temp = tmp_path / "repo", tmp_path / "bin", tmp_path / "temp"
+    for diretorio in (repo, binarios, temp):
+        diretorio.mkdir()
+    shutil.copy(raiz / "Makefile", repo)
+    shutil.copytree(raiz / "scripts", repo / "scripts")
+    # O gate real só sai 0 ou 1: a marca no JSON do Trivy força a saída 2.
+    gate = repo / "scripts" / "gate.py"
+    gate.write_text(
+        gate.read_text().replace(
+            "sys.exit(main())",
+            'sys.exit(2 if "GATE2" in open(sys.argv[2]).read() else main())',
+        )
+    )
+    for nome in IMAGENS_FALSAS:
+        (repo / "images" / nome).mkdir(parents=True)
+        (repo / "images" / nome / "image.yaml").write_text(
+            f'upstream: ghcr.io/exemplo/{nome}\ntag: "1"\nrootless: true\n'
+        )
+    # Artefato único do run, extraído direto em `path`; só o relatório o usa.
+    (temp / "artefatos").mkdir()
+    (temp / "artefatos" / "estado.json").write_text(
+        json.dumps(
+            {
+                "nome": "f-artefato",
+                "digest": "",
+                "user": "1000",
+                "data_scan": "2026-01-01",
+                "publicada": False,
+            }
+        )
+    )
+    # Artefato de cadeia que falhou: sobe sem estado.json.
+    (temp / "artefatos" / "cadeia-e-limpa").mkdir()
+    (temp / "artefatos" / "cadeia-e-limpa" / "resumo.json").write_text("{}")
+    (binarios / "docker").write_text(DOCKER_FALSO)
+    (binarios / "gh").write_text('#!/bin/bash\necho "gh $*"\n')
+    for binario in binarios.iterdir():
+        binario.chmod(0o755)
+    (run,) = [
+        p["run"]
+        for p in ler(workflow)["jobs"][job]["steps"]
+        if "imagetools inspect" in p.get("run", "")
+    ]
+    caminho = os.pathsep.join([str(binarios), str(Path(sys.executable).parent), os.environ["PATH"]])
+    saida = tmp_path / "github_output"
+    saida.touch()
+    processo = subprocess.run(
+        ["bash", "-e", "-c", run],
+        cwd=repo,
+        env={**os.environ, "PATH": caminho, "RUNNER_TEMP": str(temp), "GITHUB_OUTPUT": str(saida)},
+        capture_output=True,
+        text=True,
+    )
+    return processo, temp, saida.read_text()
+
+
+def removidas(temp):
+    linhas = (temp / "removidas").read_text().splitlines()
+    return [linha.removeprefix("ghcr.io/gleitoncampos/") for linha in linhas]
+
+
+def erros(log):
+    return re.findall(r"^::error::([^:]+):", log, re.MULTILINE)
+
+
+def test_rescan_falha_de_uma_imagem_nao_interrompe_as_outras(tmp_path):
+    processo, temp, _ = rodar_loop(tmp_path, "rescan.yml", "rescan")
+    log = processo.stdout
+    assert processo.returncode == 1, processo.stderr
+    assert erros(log) == ["a-auth", "b-gate2", "b-pull", "g-rede", "h-helper"]
+    assert re.findall(r"^gh .*imagem=(\S+)$", log, re.MULTILINE) == ["d-bloqueada"]
+    assert "pull ghcr.io/gleitoncampos/e-limpa:1" in log
+    for nome in ("c-manifesto", "c-naopub"):
+        assert f"{nome}: não publicada, pulada" in log
+    assert removidas(temp) == ["b-gate2:1", "d-bloqueada:1", "e-limpa:1", "f-artefato:1"]
+
+
+def test_relatorio_falha_de_uma_imagem_nao_tira_as_outras_da_pagina(tmp_path):
+    processo, temp, saida = rodar_loop(tmp_path, "relatorio.yml", "relatorio")
+    # O passo passa para o Pages sair; quem derruba o job é o passo depois do deploy.
+    assert processo.returncode == 0, processo.stderr
+    assert erros(processo.stdout) == ["a-auth", "b-gate2", "b-pull", "g-rede", "h-helper"]
+    assert saida == "falhas=a-auth b-gate2 b-pull g-rede h-helper\n"
+    dados = json.loads((temp / "site" / "dados.json").read_text())
+    assert {i["nome"]: i["publicada"] for i in dados} == {
+        "c-manifesto": False,
+        "c-naopub": False,
+        "d-bloqueada": True,
+        "e-limpa": True,
+        "f-artefato": False,
+    }
+    assert removidas(temp) == ["b-gate2:1", "d-bloqueada:1", "e-limpa:1"]
+
+
+def test_relatorio_falha_o_job_depois_do_deploy():
+    steps = ler("relatorio.yml")["jobs"]["relatorio"]["steps"]
+    ultimo = steps[-1]
+    assert steps[-2]["uses"].startswith("actions/deploy-pages@")
+    assert ultimo["if"] == "steps.entrada.outputs.falhas != ''"
+    assert "exit 1" in ultimo["run"]
