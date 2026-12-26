@@ -1,8 +1,10 @@
+import json
 import os
 import re
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ORCA = Path(__file__).resolve().parent.parent / "images" / "orca"
@@ -89,3 +91,66 @@ def test_orca_guard_fora_do_share_recusa(tmp_path):
     )
     assert proc.returncode == 1
     assert "esperado smb2" in proc.stderr
+
+
+def falso(caminho, corpo):
+    caminho.write_text("#!/bin/bash\n" + corpo)
+    caminho.chmod(0o755)
+    return caminho
+
+
+@pytest.fixture
+def terraform(tmp_path):
+    """Roda o wrapper com guard e terraform falsos.
+
+    Os caminhos reais são fixos no wrapper de propósito (variável de ambiente
+    seria um desvio da proteção): a cópia sob teste troca só essas duas linhas.
+    """
+    log = tmp_path / "chamadas.log"
+    tf = falso(tmp_path / "terraform-real", f"""printf '%s\\n' "$*" >> '{log}'
+if [ "$1" = show ]; then cat -- "$3"; fi
+""")
+    guard_falso = falso(tmp_path / "guard", "exit 0\n")
+    texto = ler("wrappers/terraform")
+    for var, novo in (("TF", tf), ("GUARD", guard_falso)):
+        texto, n = re.subn(rf"^{var}=.*$", f"{var}='{novo}'", texto, flags=re.M)
+        assert n == 1
+    wrapper = falso(tmp_path / "terraform", texto)
+    mnt, stack = tmp_path / "mnt", tmp_path / "stack"
+    mnt.mkdir()
+    stack.mkdir()
+    (mnt / "terraform.tfstate").write_text("{}")
+    (stack / "terraform.tfstate").symlink_to(mnt / "terraform.tfstate")
+    for nome, acoes in (("ok", ["update"]), ("delete", ["delete"]), ("replace", ["delete", "create"])):
+        recurso = {"address": "module.x.a_t.n", "type": "a_t", "name": "n", "change": {"actions": acoes}}
+        (stack / nome).write_text(json.dumps({"resource_changes": [recurso]}))
+
+    def roda(*args, alvo="a_t.n"):
+        log.write_text("")
+        env = {"PATH": os.environ["PATH"], "HOMELAB_NAS_MOUNT": str(mnt), "HOMELAB_ALVO_TF": alvo}
+        r = subprocess.run(["bash", str(wrapper), *args], capture_output=True, text=True, env=env, cwd=stack)
+        return r.returncode, log.read_text().splitlines()
+
+    return roda
+
+
+@pytest.mark.parametrize("args", [("destroy",), ("destroy", "-auto-approve"), ("apply",), ("apply", "-auto-approve")])
+def test_orca_terraform_recusa_destroy_e_apply_sem_plano(terraform, args):
+    rc, chamadas = terraform(*args)
+    assert rc != 0 and chamadas == []
+
+
+def test_orca_terraform_aplica_plano_sem_delete_do_alvo(terraform):
+    assert terraform("apply", "ok") == (0, ["show -json ok", "apply ok"])
+
+
+@pytest.mark.parametrize("plano", ["delete", "replace"])
+def test_orca_terraform_recusa_plano_que_destroi_o_alvo(terraform, plano):
+    rc, chamadas = terraform("apply", plano)
+    assert rc != 0 and chamadas == [f"show -json {plano}"]
+
+
+@pytest.mark.parametrize("alvo", ["", "a_t", ".n", "a_t.", "module.x.a_t.n", "a_t.n.x", "a_t.n[0]", "a_t .n"])
+def test_orca_terraform_recusa_alvo_mal_formado(terraform, alvo):
+    rc, chamadas = terraform("apply", "delete", alvo=alvo)
+    assert rc != 0 and not any(c.startswith("apply") for c in chamadas)

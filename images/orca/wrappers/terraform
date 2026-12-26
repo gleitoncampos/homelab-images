@@ -78,7 +78,7 @@ case "$sub" in
       esac
     fi
     alvo="${HOMELAB_ALVO_TF:-}"
-    [[ "$alvo" == ?*.?* ]] || recusa "HOMELAB_ALVO_TF não definida no formato tipo.nome"
+    [[ "$alvo" =~ ^[A-Za-z0-9_]+\.[A-Za-z0-9_-]+$ ]] || recusa "HOMELAB_ALVO_TF não definida no formato tipo.nome (um ponto só, sem prefixo de módulo nem índice)"
     json="$("$TF" "${globais[@]}" show -json "$plano")" || recusa "não consegui ler o plano '$plano' (terraform show -json)"
     printf '%s' "$json" | python3 -c '
 import json, sys
