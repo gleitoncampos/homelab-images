@@ -1,0 +1,44 @@
+# Cadeia de uma imagem. Sem `permissions`: herda as do job que chama.
+name: cadeia
+
+on:
+  workflow_call:
+    inputs:
+      imagem:
+        description: Nome do diretório em images/
+        type: string
+        required: true
+      publicar:
+        description: Publica a imagem ao fim da cadeia
+        type: boolean
+        default: false
+
+jobs:
+  cadeia:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: insightsengineering/disk-space-reclaimer@dae9fabcb8febe09f6585471948acf9dc9a57489 # v1.1.2
+        with:
+          tools-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          swap-storage: true
+          docker-images: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: pip install -r requirements-dev.txt
+      - env:
+          IMG: ${{ inputs.imagem }}
+        run: make cadeia IMG="$IMG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cadeia-${{ inputs.imagem }}
+          path: out/${{ inputs.imagem }}/
+          if-no-files-found: error
