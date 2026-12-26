@@ -1,0 +1,1 @@
+FROM registry.example.com/x:v3.14.0@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

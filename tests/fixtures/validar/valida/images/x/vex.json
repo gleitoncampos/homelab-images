@@ -1,0 +1,17 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://example.com/vex/x",
+  "author": "exemplo",
+  "timestamp": "2026-01-01T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2026-0001"
+      },
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "validade": "2027-01-31"
+    }
+  ]
+}

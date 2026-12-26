@@ -1,0 +1,11 @@
+upstream: proprio
+tag: 1.1.0
+contexto_git: null
+visibilidade: publico
+licenca: Apache-2.0
+rootless: true
+teste:
+  comando: ["--version"]
+  entrypoint: null
+  saida: "x, version"
+  tmpfs: []
