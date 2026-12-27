@@ -107,6 +107,22 @@ def validar_rootless(rootless):
         yield "exceção de rootless sem mitigacao"
 
 
+def contextos_do_bake(bake, nome):
+    """Contextos nomeados do target: {nome no FROM: origem}."""
+    bloco = re.search(rf'^target "{nome}" \{{\n(.*?)^\}}', bake, re.MULTILINE | re.DOTALL)
+    mapa = bloco and re.search(r"^\s*contexts\s*=\s*\{(.*?)\}", bloco[1], re.MULTILINE | re.DOTALL)
+    return dict(re.findall(r'^\s*"([^"]+)"\s*=\s*"([^"]*)"', mapa[1], re.MULTILINE)) if mapa else {}
+
+
+def validar_contextos(contextos):
+    """Sem Dockerfile local, o digest das bases vem dos contexts do bake."""
+    if not contextos:
+        yield "contexto_git sem contexts no docker-bake.hcl"
+    for nome, origem in contextos.items():
+        if not re.fullmatch(rf"docker-image://{re.escape(nome)}@sha256:[0-9a-f]{{64}}", origem):
+            yield f"contexts {nome} deve ser docker-image://{nome}@sha256:<64 hex>"
+
+
 def validar_tag_e_from(dados, dockerfile):
     tag, contexto = dados["tag"], dados["contexto_git"]
     terceiro = dados["upstream"] != "proprio"
@@ -142,7 +158,7 @@ def validar_tag_e_from(dados, dockerfile):
         yield f"tag {tag} difere da tag do FROM final ({tag_from or 'sem tag'})"
 
 
-def validar_image_yaml(diretorio):
+def validar_image_yaml(diretorio, bake):
     caminho = diretorio / "image.yaml"
     if not caminho.is_file():
         yield "image.yaml ausente"
@@ -166,6 +182,8 @@ def validar_image_yaml(diretorio):
     dockerfile = diretorio / "Dockerfile"
     try:
         yield from validar_tag_e_from(dados, dockerfile)
+        if dados["contexto_git"] is not None:
+            yield from validar_contextos(contextos_do_bake(bake, diretorio.name))
 
         if dados["rootless"] is not True:
             yield from validar_rootless(dados["rootless"])
@@ -207,15 +225,14 @@ def validar_vex(diretorio):
 def validar(raiz):
     """Gera pares (imagem, motivo), um por problema."""
     bake = raiz / "docker-bake.hcl"
-    targets = set()
-    if bake.is_file():
-        targets = set(re.findall(r'^target "([a-z0-9-]+)"', bake.read_text(), re.MULTILINE))
+    conteudo = bake.read_text() if bake.is_file() else ""
+    targets = set(re.findall(r'^target "([a-z0-9-]+)"', conteudo, re.MULTILINE))
     diretorios = {d.name: d for d in (raiz / "images").glob("*") if d.is_dir()}
 
     for nome, diretorio in sorted(diretorios.items()):
         if nome not in targets:
             yield nome, "sem target no docker-bake.hcl"
-        for motivo in (*validar_image_yaml(diretorio), *validar_vex(diretorio)):
+        for motivo in (*validar_image_yaml(diretorio, conteudo), *validar_vex(diretorio)):
             yield nome, motivo
     for nome in sorted(targets - diretorios.keys()):
         yield nome, "target no docker-bake.hcl sem diretório em images/"

@@ -86,6 +86,14 @@ if contexto:
     arquivo = bloco and re.search(r'^\s*dockerfile\s*=\s*"([^"]+)"', bloco[1], re.M)
     url = f"https://raw.githubusercontent.com/{m[1]}/{m[2]}/{arquivo[1] if arquivo else 'Dockerfile'}"
     urllib.request.urlretrieve(url, sys.argv[2])
+    # O bake só troca a base que casa pelo nome: FROM fora dos contexts viria pela tag móvel.
+    sys.path.insert(0, "scripts")
+    from pathlib import Path
+    from validar import contextos_do_bake, ler_dockerfile
+    contextos = contextos_do_bake(bake, img)
+    soltas = [r for r in ler_dockerfile(Path(sys.argv[2]))[0] if "@sha256:" not in r and r not in contextos]
+    if soltas:
+        sys.exit(f"ERRO lint: base sem digest nos contexts: {', '.join(soltas)}")
 endef
 
 export CVE_SO_CORRIGIVEL_PY ROOTLESS_PY SMOKE_PY FORK_PY

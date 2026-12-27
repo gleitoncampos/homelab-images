@@ -87,24 +87,6 @@ def test_contexto_git_tag_e_sha7():
     )
 
 
-@pytest.mark.parametrize("sha, erro", [
-    ("0123456789abcdef0123456789abcdef01234567", None),
-    ("0123456", "contexto_git sem SHA de 40 caracteres"),
-    ("feat/docker", "contexto_git sem SHA de 40 caracteres"),
-])
-def test_contexto_git_exige_sha40(tmp_path, sha, erro):
-    """Imagem com contexto_git não tem Dockerfile local, e a referência é o SHA inteiro."""
-    repo(tmp_path, FROM)
-    (tmp_path / "images" / "x" / "Dockerfile").unlink()
-    (tmp_path / "images" / "x" / "image.yaml").write_text(
-        'upstream: proprio\ntag: "0123456"\n'
-        f'contexto_git: "https://github.com/exemplo/fork.git#{sha}"\n'
-        "visibilidade: publico\nlicenca: MIT\nrootless: true\n"
-        'teste: {comando: [], entrypoint: null, saida: "x", tmpfs: []}\n'
-    )
-    assert validar(tmp_path) == ((1, [f"ERRO x: {erro}"]) if erro else (0, []))
-
-
 def test_proprio_sem_digest_passa():
     assert validar("proprio") == (0, [])
 
@@ -153,6 +135,48 @@ def repo(tmp_path, dockerfile, vex=None):
 
 
 FROM = f"FROM ex.com/x:v1@sha256:{SHA}\n"
+
+
+@pytest.mark.parametrize("sha, erro", [
+    ("0123456789abcdef0123456789abcdef01234567", None),
+    ("0123456", "contexto_git sem SHA de 40 caracteres"),
+    ("feat/docker", "contexto_git sem SHA de 40 caracteres"),
+])
+def test_contexto_git_exige_sha40(tmp_path, sha, erro):
+    """Imagem com contexto_git não tem Dockerfile local, e a referência é o SHA inteiro."""
+    repo_git(tmp_path, sha, {"ubuntu:24.04": f"docker-image://ubuntu:24.04@sha256:{SHA}"})
+    assert validar(tmp_path) == ((1, [f"ERRO x: {erro}"]) if erro else (0, []))
+
+
+def repo_git(tmp_path, sha, contexts):
+    """Repositório mínimo com uma imagem `x` construída de um contexto git."""
+    repo(tmp_path, FROM)
+    (tmp_path / "images" / "x" / "Dockerfile").unlink()
+    (tmp_path / "images" / "x" / "image.yaml").write_text(
+        'upstream: proprio\ntag: "0123456"\n'
+        f'contexto_git: "https://github.com/exemplo/fork.git#{sha}"\n'
+        "visibilidade: publico\nlicenca: MIT\nrootless: true\n"
+        'teste: {comando: [], entrypoint: null, saida: "x", tmpfs: []}\n'
+    )
+    linhas = "".join(f'    "{nome}" = "{valor}"\n' for nome, valor in contexts.items())
+    (tmp_path / "docker-bake.hcl").write_text(f'target "x" {{\n  contexts = {{\n{linhas}  }}\n}}\n')
+    return tmp_path
+
+
+FIXADA = f"docker-image://ubuntu:24.04@sha256:{SHA}"
+SEM_DIGEST = "contexts {0} deve ser docker-image://{0}@sha256:<64 hex>"
+
+
+@pytest.mark.parametrize("contexts, erro", [
+    ({"ubuntu:24.04": FIXADA}, None),
+    ({}, "contexto_git sem contexts no docker-bake.hcl"),
+    ({"ubuntu:24.04": "docker-image://ubuntu:24.04"}, SEM_DIGEST.format("ubuntu:24.04")),
+    ({"node:24": FIXADA}, SEM_DIGEST.format("node:24")),
+    ({"ubuntu:24.04": f"docker-image://ubuntu:24.04@sha256:{'a' * 63}"}, SEM_DIGEST.format("ubuntu:24.04")),
+])
+def test_contexto_git_exige_bases_com_digest(tmp_path, contexts, erro):
+    repo_git(tmp_path, "0123456" + "0" * 33, contexts)
+    assert validar(tmp_path) == ((1, [f"ERRO x: {erro}"]) if erro else (0, []))
 
 
 @pytest.mark.parametrize(

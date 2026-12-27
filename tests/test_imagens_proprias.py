@@ -220,17 +220,35 @@ def test_muse4ai_bake_aponta_o_mesmo_sha_do_image_yaml():
     assert dados["rootless"] is True
 
 
-def test_muse4ai_lint_baixa_o_dockerfile_do_caminho_do_bake(monkeypatch, tmp_path):
-    """O Dockerfile do fork fica em docker/, não na raiz do contexto."""
+def test_muse4ai_bases_do_fork_presas_por_digest():
+    bake = (IMAGENS.parent / "docker-bake.hcl").read_text()
+    for base in ("node:24-bookworm", "ubuntu:24.04"):
+        valor = rf'"docker-image://{re.escape(base)}@sha256:[0-9a-f]{{64}}"'
+        assert re.search(rf'^\s*"{re.escape(base)}"\s*=\s*{valor}$', bake, re.M), base
+
+
+def rodar_fork_py(monkeypatch, tmp_path, dockerfile):
+    """Executa o FORK_PY do Makefile; devolve as URLs que ele pediria."""
     makefile = (IMAGENS.parent / "Makefile").read_text()
     codigo = re.search(r"^define FORK_PY\n(.*?)^endef$", makefile, re.M | re.S)[1]
     pedidos = []
     # Guarda de rede: o download vira registro da URL.
-    monkeypatch.setattr(urllib.request, "urlretrieve", lambda url, destino: pedidos.append((url, destino)))
+    def baixar(url, destino):
+        pedidos.append((url, destino))
+        Path(destino).write_text(dockerfile)
+
+    monkeypatch.setattr(urllib.request, "urlretrieve", baixar)
+    monkeypatch.setattr(sys, "path", list(sys.path))
     monkeypatch.setattr(sys, "argv", ["-c", "images/muse4ai/image.yaml", str(tmp_path / "Dockerfile")])
     monkeypatch.chdir(IMAGENS.parent)
     exec(codigo, {})
-    assert pedidos == [(
+    return pedidos
+
+
+def test_muse4ai_lint_baixa_o_dockerfile_do_caminho_do_bake(monkeypatch, tmp_path):
+    """O Dockerfile do fork fica em docker/, não na raiz do contexto."""
+    dockerfile = "FROM node:24-bookworm AS build\nFROM ubuntu:24.04\nCOPY --from=build /a /a\n"
+    assert rodar_fork_py(monkeypatch, tmp_path, dockerfile) == [(
         "https://raw.githubusercontent.com/gleitoncampos/muse4ai/"
         "dfcca61c49b54784ff64a0216cc5d014a2b21ae7/docker/Dockerfile",
         str(tmp_path / "Dockerfile"),
@@ -240,3 +258,9 @@ def test_muse4ai_lint_baixa_o_dockerfile_do_caminho_do_bake(monkeypatch, tmp_pat
 def test_muse4ai_dockle_aceita_so_a_camada_do_copa():
     linhas = (MUSE4AI / ".dockleignore").read_text().splitlines()
     assert [linha for linha in linhas if linha and not linha.startswith("#")] == ["DKL-DI-0005"]
+
+
+def test_muse4ai_lint_reprova_base_do_fork_fora_dos_contexts(monkeypatch, tmp_path):
+    """Base nova no fork sem entrada em contexts seria baixada pela tag móvel."""
+    with pytest.raises(SystemExit, match="base sem digest nos contexts: debian:13"):
+        rodar_fork_py(monkeypatch, tmp_path, "FROM debian:13\nFROM ubuntu:24.04\n")
