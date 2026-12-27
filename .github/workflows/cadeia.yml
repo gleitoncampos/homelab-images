@@ -15,6 +15,8 @@ on:
 
 jobs:
   cadeia:
+    # Num workflow_call, `github.repository` é o do chamador: outro repo não assina com esta identidade.
+    if: github.repository == 'gleitoncampos/homelab-images'
     runs-on: ubuntu-24.04
     steps:
       - uses: insightsengineering/disk-space-reclaimer@dae9fabcb8febe09f6585471948acf9dc9a57489 # v1.1.2
@@ -32,7 +34,20 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+      # O Copa só corrige imagem não publicada com o containerd image store, que o runner não liga.
+      # https://docs.docker.com/engine/storage/containerd/
+      - name: containerd image store
+        run: |
+          config=/etc/docker/daemon.json
+          [ -s "$config" ] || echo '{}' | sudo tee "$config" > /dev/null
+          jq '.features["containerd-snapshotter"] = true' "$config" > "$RUNNER_TEMP/daemon.json"
+          sudo cp "$RUNNER_TEMP/daemon.json" "$config"
+          sudo systemctl restart docker
+          docker info --format '{{.DriverStatus}}' | grep -F io.containerd.snapshotter.v1
+      # O builder do próprio daemon: o mesmo image store do `--load`.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker
       - run: pip install --require-hashes -r requirements-ci.txt
       - env:
           IMG: ${{ inputs.imagem }}
@@ -51,13 +66,39 @@ jobs:
         run: |
           tag=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["tag"])' "images/$IMG/image.yaml")
           repo="ghcr.io/gleitoncampos/$IMG"
-          for destino in "$repo:$tag" "$repo:$tag-r$RUN_NUMBER"; do
-            docker tag "homelab-images/$IMG:patched" "$destino"
-            docker push "$destino"
-          done
-          digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:$tag" | sed -n "s|^$repo@||p")
+          # Só a tag imutável: a móvel vai depois da assinatura e dos atestados.
+          imutavel="$repo:$tag-r$RUN_NUMBER"
+          docker tag "homelab-images/$IMG:patched" "$imutavel"
+          docker push "$imutavel"
+          digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$imutavel" | sed -n "s|^$repo@||p")
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest inválido: '$digest'" >&2; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # Com o GITHUB_TOKEN num repo público, o pacote pode nascer público. Imagem `privado` só segue
+      # se o registro recusar o pull anônimo; resposta inesperada da sonda também para (fail-closed).
+      - if: inputs.publicar && github.ref == 'refs/heads/main'
+        env:
+          IMG: ${{ inputs.imagem }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          visibilidade=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["visibilidade"])' "images/$IMG/image.yaml")
+          [ "$visibilidade" = privado ] || { echo "$IMG: visibilidade $visibilidade, sem sonda"; exit 0; }
+          repo="gleitoncampos/$IMG"
+          codigo=$(curl -sS -o "$RUNNER_TEMP/token.json" -w '%{http_code}' "https://ghcr.io/token?scope=repository:$repo:pull") || true
+          case "$codigo" in
+            200) ;;
+            401|403|404) echo "$IMG: sem token anônimo ($codigo), pacote privado"; exit 0 ;;
+            *) echo "::error::sonda de visibilidade: token anônimo respondeu '$codigo'"; exit 1 ;;
+          esac
+          token=$(jq -r '.token // empty' "$RUNNER_TEMP/token.json")
+          [ -n "$token" ] || { echo "::error::sonda de visibilidade: resposta sem token"; exit 1; }
+          codigo=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+            -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+            "https://ghcr.io/v2/$repo/manifests/$DIGEST") || true
+          case "$codigo" in
+            401|403|404) echo "$IMG: pull anônimo recusado ($codigo), pacote privado" ;;
+            200) echo "::error::$IMG é privado no image.yaml, mas ghcr.io/$repo aceita pull anônimo. Torne o pacote privado no GHCR e publique de novo."; exit 1 ;;
+            *) echo "::error::sonda de visibilidade: manifest respondeu '$codigo'"; exit 1 ;;
+          esac
       - if: inputs.publicar && github.ref == 'refs/heads/main'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - if: inputs.publicar && github.ref == 'refs/heads/main'
@@ -72,12 +113,23 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
       - if: inputs.publicar && github.ref == 'refs/heads/main'
-        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ghcr.io/gleitoncampos/${{ inputs.imagem }}
           subject-digest: ${{ steps.push.outputs.digest }}
           sbom-path: out/${{ inputs.imagem }}/sbom.spdx.json
           push-to-registry: true
+      # `--prefer-index=false` copia o manifesto como está; o digest é conferido no registro.
+      - if: inputs.publicar && github.ref == 'refs/heads/main'
+        env:
+          IMG: ${{ inputs.imagem }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          tag=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["tag"])' "images/$IMG/image.yaml")
+          repo="ghcr.io/gleitoncampos/$IMG"
+          docker buildx imagetools create --prefer-index=false -t "$repo:$tag" "$repo@$DIGEST"
+          movel=$(docker buildx imagetools inspect "$repo:$tag" --format '{{.Manifest.Digest}}')
+          [[ "$movel" == "$DIGEST" ]] || { echo "digest da tag móvel difere: '$movel' != '$DIGEST'" >&2; exit 1; }
       - if: always() && inputs.publicar && github.ref == 'refs/heads/main'
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:

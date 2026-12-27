@@ -1,3 +1,25 @@
 group "default" {
   targets = []
 }
+
+target "orca" {
+  context   = "images/orca"
+  platforms = ["linux/amd64"]
+}
+
+target "hermes" {
+  context   = "images/hermes"
+  platforms = ["linux/amd64"]
+}
+
+# Construída do fork: o mesmo SHA do contexto_git no image.yaml.
+target "muse4ai" {
+  context    = "https://github.com/gleitoncampos/muse4ai.git#dfcca61c49b54784ff64a0216cc5d014a2b21ae7"
+  dockerfile = "docker/Dockerfile"
+  platforms  = ["linux/amd64"]
+  # O Dockerfile do fork usa só tag: cada FROM é trocado pelo mesmo nome preso ao digest.
+  contexts = {
+    "node:24-bookworm" = "docker-image://node:24-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f"
+    "ubuntu:24.04"     = "docker-image://ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09"
+  }
+}

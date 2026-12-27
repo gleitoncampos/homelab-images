@@ -25,9 +25,10 @@ BUILD = homelab-images/$(IMG):build
 PATCHED = homelab-images/$(IMG):patched
 OUT = out/$(IMG)
 
+# /tmp em disco, não em RAM: os scanners extraem ali a imagem, e a do hermes passa de 6 GB.
 COM_DOCKER = docker run --rm --user $(DOCKER_USER) \
 	--group-add $(shell stat -c %g $(DOCKER_SOCK)) \
-	-v $(DOCKER_SOCK):/var/run/docker.sock --tmpfs /tmp:mode=1777 -e HOME=/tmp
+	-v $(DOCKER_SOCK):/var/run/docker.sock -v $(CURDIR)/out/.tmp:/tmp -e HOME=/tmp
 TRIVY_CACHE = -v $(CURDIR)/out/.trivy-cache:/cache
 TRIVY = $(COM_DOCKER) $(TRIVY_CACHE) $(TRIVY_IMAGE) --cache-dir /cache
 
@@ -80,8 +81,20 @@ if contexto:
     m = re.fullmatch(r"https://github\.com/(.+?)\.git#([0-9a-f]{40})", contexto)
     if not m:
         sys.exit("ERRO lint: contexto_git fora do formato https://github.com/<fork>.git#<sha>")
-    url = f"https://raw.githubusercontent.com/{m[1]}/{m[2]}/Dockerfile"
+    img = sys.argv[1].split("/")[-2]
+    bake = open("docker-bake.hcl").read()
+    bloco = re.search(rf'^target "{img}" \{{(.*?)^\}}', bake, re.M | re.S)
+    arquivo = bloco and re.search(r'^\s*dockerfile\s*=\s*"([^"]+)"', bloco[1], re.M)
+    url = f"https://raw.githubusercontent.com/{m[1]}/{m[2]}/{arquivo[1] if arquivo else 'Dockerfile'}"
     urllib.request.urlretrieve(url, sys.argv[2])
+    # O bake só troca a base que casa pelo nome: FROM fora dos contexts viria pela tag móvel.
+    sys.path.insert(0, "scripts")
+    from pathlib import Path
+    from validar import contextos_do_bake, ler_dockerfile
+    contextos = contextos_do_bake(bake, img)
+    soltas = [r for r in ler_dockerfile(Path(sys.argv[2]))[0] if "@sha256:" not in r and r not in contextos]
+    if soltas:
+        sys.exit(f"ERRO lint: base sem digest nos contexts: {', '.join(soltas)}")
 endef
 
 export CVE_SO_CORRIGIVEL_PY ROOTLESS_PY SMOKE_PY FORK_PY
@@ -111,7 +124,7 @@ lint-workflows:
 imagem:
 	@test -n "$(IMG)" && test -f "images/$(IMG)/image.yaml" || \
 		{ echo "ERRO: use IMG=<nome> de um diretório em images/"; exit 1; }
-	@mkdir -p $(OUT) out/.trivy-cache
+	@mkdir -p $(OUT) out/.trivy-cache out/.tmp
 
 lint: imagem
 	@mkdir -p $(OUT)/fork
@@ -169,13 +182,22 @@ rootless: imagem
 smoke: imagem
 	$(PYTHON) -c "$$SMOKE_PY" images/$(IMG)/image.yaml $(PATCHED)
 
+# Nome de arquivo que o CIS-DI-0010 toma por credencial: módulo settings.py das libs do Hermes.
+DOCKLE_ACEITA_hermes := settings.py
+
 # O Dockle lê o .dockleignore do diretório de trabalho.
 dockle: imagem
 	$(COM_DOCKER) -v $(CURDIR)/images/$(IMG):/work:ro -w /work $(DOCKLE_IMAGE) \
-		--exit-code 1 --exit-level warn $(PATCHED)
+		--exit-code 1 --exit-level warn $(addprefix --accept-file ,$(DOCKLE_ACEITA_$(IMG))) $(PATCHED)
 
+# O actions/attest recusa SBOM a partir de 16 MiB: vai só a lista de pacotes, sem a de arquivos nem
+# a relação de posse arquivo-pacote (que traz os arquivos de volta),
+# e o tamanho é conferido aqui para quebrar já no PR.
 sbom: imagem
-	$(COM_DOCKER) -e SYFT_CHECK_FOR_APP_UPDATE=false $(SYFT_IMAGE) \
+	$(COM_DOCKER) -e SYFT_CHECK_FOR_APP_UPDATE=false -e SYFT_FILE_METADATA_SELECTION=none \
+		-e SYFT_RELATIONSHIPS_PACKAGE_FILE_OWNERSHIP=false $(SYFT_IMAGE) \
 		docker:$(PATCHED) -o spdx-json > $(OUT)/sbom.spdx.json
+	@t=$$(stat -c %s $(OUT)/sbom.spdx.json) && [ "$$t" -lt 16777216 ] || \
+		{ echo "ERRO sbom: $(OUT)/sbom.spdx.json tem $$t bytes; o actions/attest aceita menos de 16 MiB"; exit 1; }
 
 cadeia: lint build scan patch gate rootless smoke dockle sbom

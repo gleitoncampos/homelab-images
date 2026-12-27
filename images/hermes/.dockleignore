@@ -1,0 +1,6 @@
+# Root: o s6-overlay exige PID 1 root (exceção de rootless no image.yaml).
+CIS-DI-0001
+# Lidos do histórico da camada que o Copacetic acrescenta (apt-get install ... && apt-get clean);
+# /var/lib/apt/lists fica vazio na imagem final.
+DKL-DI-0003
+DKL-DI-0005

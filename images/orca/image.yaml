@@ -1,0 +1,14 @@
+upstream: proprio
+tag: 1.4.323
+contexto_git: null
+visibilidade: privado
+licenca: >-
+  Imagem privada: contém @anthropic-ai/claude-code 2.1.332, proprietário (termos comerciais da
+  Anthropic, sem redistribuição). Demais: Orca 1.4.323 MIT; @openai/codex 0.175.0 Apache-2.0;
+  Terraform BUSL-1.1; pacotes Debian e docker-ce-cli sob as licenças próprias.
+rootless: true
+teste:
+  comando: ["serve", "--help"]
+  entrypoint: orca-ide
+  saida: "--no-pairing"
+  tmpfs: ["/tmp"]

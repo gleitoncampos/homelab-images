@@ -1,0 +1,53 @@
+#!/bin/bash
+# homelab-guard — recusa rodar Terraform/Ansible no container do Orca sem o NAS.
+#
+# Sem o share, o backend `local` do Terraform trata o state ausente como VAZIO
+# (o plan diria "parque inteiro a criar") e o Ansible roda calado com os
+# defaults. Por isso: o ponto é o share de verdade E cada arquivo local ainda é
+# o link para o NAS e resolve.
+#
+# ⚠️ Com bind mount, `mountpoint -q` passa mesmo com o share desmontado no host
+# (o container vê a pasta vazia). A prova é o tipo do sistema de arquivos: CIFS
+# com vers=3.0 aparece como `smb2` no `stat -f`.
+#
+# O Orca roda em WORKTREE: os links conferidos são os da raiz do repo git do
+# diretório efetivo (1º argumento, o -chdir do terraform, ou o $PWD), não só os
+# do clone. Repo git que não é o do homelab: recusa. Fora de repo git: confere
+# o clone. Link encadeado (worktree -> clone -> share) vale: compara o destino
+# final.
+#
+# Env obrigatórias: HOMELAB_NAS_MOUNT (ponto do share), HOMELAB_DIR (clone) e
+# HOMELAB_ARQUIVOS_LOCAIS (caminhos relativos ao repo, separados por espaço).
+set -uf
+
+recusa() {
+  echo "homelab-guard: $*. Recusado." >&2
+  exit 1
+}
+
+for var in HOMELAB_NAS_MOUNT HOMELAB_DIR HOMELAB_ARQUIVOS_LOCAIS; do
+  [ -n "${!var:-}" ] || recusa "$var não definida"
+done
+
+MNT="$HOMELAB_NAS_MOUNT"
+dir="${1:-$PWD}"
+if REPO="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)"; then
+  [ -f "$REPO/IaC/ansible/ansible.cfg" ] ||
+    recusa "$dir está no repo git $REPO, que não é o do homelab"
+else
+  REPO="$HOMELAB_DIR"
+fi
+read -r -d '' -a ITENS <<<"$HOMELAB_ARQUIVOS_LOCAIS"
+[ "${#ITENS[@]}" -gt 0 ] || recusa "HOMELAB_ARQUIVOS_LOCAIS não lista nenhum arquivo"
+
+tipo="$(stat -f -c %T "$MNT/." 2>/dev/null)"
+[ "$tipo" = smb2 ] ||
+  recusa "$MNT não é o share do NAS (tipo '${tipo:-ilegível}', esperado smb2)"
+
+for item in "${ITENS[@]}"; do
+  p="$REPO/$item"
+  if [ ! -L "$p" ] || [ "$(readlink -f -- "$p")" != "$(readlink -f -- "$MNT/$item")" ]; then
+    recusa "$p não é o link para $MNT/$item"
+  fi
+  [ -e "$p" ] || recusa "$item não existe no NAS ($MNT/$item)"
+done
