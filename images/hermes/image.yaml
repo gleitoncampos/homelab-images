@@ -1,0 +1,17 @@
+upstream: nousresearch/hermes-agent
+tag: v1.1.1
+contexto_git: null
+visibilidade: privado
+licenca: >-
+  Imagem privada por cautela. Hermes Agent MIT (LICENSE de NousResearch/hermes-agent), com aviso de
+  que redistribuições não podem reusar o client OAuth do Google da Nous Research; a base traz FFmpeg
+  compilado com --enable-gpl --enable-version3 (GPLv3, redistribuir exige ofertar o fonte). Orca
+  1.4.323 MIT (LICENSE de stablyai/orca). Demais pacotes sob as licenças próprias.
+rootless:
+  motivo: "s6-overlay exige PID 1 root e rebaixa os serviços"
+  mitigacao: ["cap_drop: ALL + cap_add mínimo", "no-new-privileges"]
+teste:
+  comando: ["orca", "--help"]
+  entrypoint: ""
+  saida: "Start a headless Orca runtime server"
+  tmpfs: ["/tmp"]

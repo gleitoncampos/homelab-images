@@ -169,10 +169,13 @@ rootless: imagem
 smoke: imagem
 	$(PYTHON) -c "$$SMOKE_PY" images/$(IMG)/image.yaml $(PATCHED)
 
+# Nome de arquivo que o CIS-DI-0010 toma por credencial: módulo settings.py das libs do Hermes.
+DOCKLE_ACEITA_hermes := settings.py
+
 # O Dockle lê o .dockleignore do diretório de trabalho.
 dockle: imagem
 	$(COM_DOCKER) -v $(CURDIR)/images/$(IMG):/work:ro -w /work $(DOCKLE_IMAGE) \
-		--exit-code 1 --exit-level warn $(PATCHED)
+		--exit-code 1 --exit-level warn $(addprefix --accept-file ,$(DOCKLE_ACEITA_$(IMG))) $(PATCHED)
 
 sbom: imagem
 	$(COM_DOCKER) -e SYFT_CHECK_FOR_APP_UPDATE=false $(SYFT_IMAGE) \

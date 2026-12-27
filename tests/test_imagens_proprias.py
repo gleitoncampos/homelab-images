@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-ORCA = Path(__file__).resolve().parent.parent / "images" / "orca"
+IMAGENS = Path(__file__).resolve().parent.parent / "images"
+ORCA = IMAGENS / "orca"
+HERMES = IMAGENS / "hermes"
 SCRIPTS = ("entrypoint.sh", "homelab-guard", "wrappers/terraform", "wrappers/ansible-playbook")
 
 
@@ -154,3 +156,46 @@ def test_orca_terraform_recusa_plano_que_destroi_o_alvo(terraform, plano):
 def test_orca_terraform_recusa_alvo_mal_formado(terraform, alvo):
     rc, chamadas = terraform("apply", "delete", alvo=alvo)
     assert rc != 0 and not any(c.startswith("apply") for c in chamadas)
+
+
+def test_hermes_base_com_digest():
+    d = (HERMES / "Dockerfile").read_text()
+    assert re.search(r"^FROM nousresearch/hermes-agent:v1\.1\.1@sha256:[0-9a-f]{64}", d, re.M)
+
+
+def test_hermes_nao_mexe_no_s6_overlay():
+    d = (HERMES / "Dockerfile").read_text()
+    assert not re.search(r"^(ENTRYPOINT|USER|CMD)\b", d, re.M)
+
+
+def test_hermes_mesmo_orca_da_imagem_do_orca():
+    """Cliente e servidor andam na mesma versão: URL e sha256 iguais aos do orca."""
+    d = (HERMES / "Dockerfile").read_text()
+    for padrao in (r"^ARG ORCA_SHA256=[0-9a-f]{64}$", r"https://github\.com/stablyai/orca/\S+\.tar\.gz"):
+        assert re.search(padrao, d, re.M)[0] == re.search(padrao, ler("Dockerfile"), re.M)[0]
+    assert "sha256sum -c" in d
+    assert re.search(r"ln -s \S+/bin/orca-ide /usr/local/bin/orca\b", d)
+
+
+def test_hermes_image_yaml():
+    dados = yaml.safe_load((HERMES / "image.yaml").read_text())
+    assert (dados["upstream"], dados["tag"], dados["visibilidade"]) == (
+        "nousresearch/hermes-agent", "v1.1.1", "privado")
+    assert dados["rootless"] == {
+        "motivo": "s6-overlay exige PID 1 root e rebaixa os serviços",
+        "mitigacao": ["cap_drop: ALL + cap_add mínimo", "no-new-privileges"],
+    }
+    assert (dados["teste"]["entrypoint"], dados["teste"]["comando"]) == ("", ["orca", "--help"])
+
+
+def test_hermes_dockle_aceites():
+    linhas = (HERMES / ".dockleignore").read_text().splitlines()
+    aceites = [linha for linha in linhas if linha and not linha.startswith("#")]
+    assert aceites == ["CIS-DI-0001", "DKL-DI-0003", "DKL-DI-0005"]
+
+
+def test_hermes_dockle_aceita_so_o_nome_settings_py():
+    """Ignorar CIS-DI-0010 inteiro desligaria também a checagem de credencial em ENV."""
+    makefile = (IMAGENS.parent / "Makefile").read_text()
+    assert re.search(r"^DOCKLE_ACEITA_hermes := settings\.py$", makefile, re.M)
+    assert "$(addprefix --accept-file ,$(DOCKLE_ACEITA_$(IMG)))" in makefile
