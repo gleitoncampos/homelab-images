@@ -7,16 +7,15 @@ verificada, assinada e publicada em `ghcr.io/gleitoncampos/<nome>` por uma pipel
 
 > Imagens em `images/`: `orca`, `hermes` e `muse4ai` (públicas).
 
-## O que tem aqui
+## Documentação
 
-```
-images/<nome>/
-  Dockerfile    # terceiro: FROM <upstream>:<tag>@sha256:…; próprio: build do código
-  image.yaml    # metadados: upstream, tag, visibilidade, licença, rootless, smoke test
-  vex.json      # OpenVEX: aceites de CVE com justificativa e validade
-docker-bake.hcl # um target por imagem
-scripts/        # ferramentas da fábrica
-```
+| Pergunta | Documento |
+|---|---|
+| Como coloco uma imagem nova na fábrica? | [docs/adicionar-imagem.md](docs/adicionar-imagem.md) |
+| Por que a cadeia reprovou e como aceito uma CVE? | [docs/gate-e-vex.md](docs/gate-e-vex.md) |
+| O que cada workflow faz e quando dispara? | [docs/workflows.md](docs/workflows.md) |
+| Como uma imagem publicada é atualizada? | [docs/atualizacao.md](docs/atualizacao.md) |
+| Como o homelab usa uma imagem da fábrica? | [docs/consumo-no-homelab.md](docs/consumo-no-homelab.md) |
 
 ## Cadeia
 
@@ -33,11 +32,9 @@ scripts/        # ferramentas da fábrica
 Em PR, a cadeia vai até o passo 6, gera o SBOM e não publica: provenance, publicação, assinatura,
 atestações e SARIF ficam para a `main`.
 
-O gate bloqueia CVE CRITICAL ou HIGH de pacote do sistema operacional que já tenha correção e
-sobre depois do patch. CVE de aplicação com correção fica como "aguardando upstream". CVE sem
-correção não bloqueia. Um aceite só vale por statement no `vex.json`, até a data de `validade`.
-
-Toda imagem roda sem root. A exceção precisa de `motivo` e `mitigacao` no `image.yaml`.
+O gate bloqueia CVE CRITICAL ou HIGH de pacote do sistema operacional com correção que sobra
+depois do patch, e toda imagem roda sem root salvo exceção declarada. Regras completas em
+[docs/gate-e-vex.md](docs/gate-e-vex.md).
 
 ## Como ler o relatório
 
