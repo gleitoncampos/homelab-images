@@ -1,12 +1,17 @@
 upstream: nousresearch/hermes-agent
 tag: v1.1.1
 contexto_git: null
-visibilidade: privado
+visibilidade: publico
 licenca: >-
-  Imagem privada por cautela. Hermes Agent MIT (LICENSE de NousResearch/hermes-agent), com aviso de
-  que redistribuições não podem reusar o client OAuth do Google da Nous Research; a base traz FFmpeg
-  compilado com --enable-gpl --enable-version3 (GPLv3, redistribuir exige ofertar o fonte). Orca
-  1.4.323 MIT (LICENSE de stablyai/orca). Demais pacotes sob as licenças próprias.
+  Hermes Agent MIT (LICENSE de NousResearch/hermes-agent), com aviso de que redistribuições não podem
+  reusar o client OAuth do Google da Nous Research; a base traz FFmpeg compilado com --enable-gpl
+  --enable-version3 (GPLv3, redistribuir exige ofertar o fonte). O binário não é de release oficial:
+  é o autobuild n9.0.1-11-ge47273f4d9 de BtbN/FFmpeg-Builds, fixado no pm/lock.json do upstream.
+  Fonte do FFmpeg:
+  https://github.com/FFmpeg/FFmpeg/archive/e47273f4d9227152dcbf543cebaf9e2430ddbcc4.tar.gz
+  Scripts de build e bibliotecas ligadas:
+  https://github.com/BtbN/FFmpeg-Builds/tree/autobuild-2026-08-31-13-27
+  Orca 1.4.323 MIT (LICENSE de stablyai/orca). Demais pacotes sob as licenças próprias.
 rootless:
   motivo: "s6-overlay exige PID 1 root e rebaixa os serviços"
   mitigacao: ["cap_drop: ALL + cap_add mínimo", "no-new-privileges"]

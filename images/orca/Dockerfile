@@ -32,9 +32,13 @@ RUN apt-get update \
     # A collection awx não é usada e o nome settings.py dela reprova o Dockle (CIS-DI-0010).
     && rm -r /usr/lib/python3/dist-packages/ansible_collections/awx
 
+# O claude-code não entra na imagem (proprietário): o orca-claude-code o instala no HOME em runtime.
 # Autoupdate desligado: a versão muda só aqui.
+ENV CLAUDE_CODE_VERSION=2.1.332
+ENV PATH="$PATH:/home/orca/.local/bin"
+
 # hadolint ignore=DL3016
-RUN npm install -g @anthropic-ai/claude-code@2.1.332 @openai/codex@0.175.0 \
+RUN npm install -g @openai/codex@0.175.0 \
     && rm -r /root/.npm \
     && install -d -m 0755 /etc/claude-code \
     && echo '{"env": {"DISABLE_AUTOUPDATER": "1"}}' > /etc/claude-code/managed-settings.json
@@ -51,7 +55,7 @@ RUN curl -fsSL -o /tmp/orca.tar.gz \
     && useradd -u 1000 -g orca -m -s /bin/bash orca
 
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/orca-entrypoint
-COPY --chmod=0755 homelab-guard wrappers/terraform wrappers/ansible-playbook /usr/local/bin/
+COPY --chmod=0755 homelab-guard orca-claude-code wrappers/terraform wrappers/ansible-playbook /usr/local/bin/
 
 # A decisão da fábrica é USER orca (uid 1000).
 # hadolint ignore=DL3066
