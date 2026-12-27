@@ -5,7 +5,7 @@
 Fábrica de imagens de container endurecidas de um homelab: cada imagem é construída, corrigida,
 verificada, assinada e publicada em `ghcr.io/gleitoncampos/<nome>` por uma pipeline do GitHub.
 
-> Imagens em `images/`: `orca`, `hermes` (privadas) e `muse4ai` (pública).
+> Imagens em `images/`: `orca`, `hermes` e `muse4ai` (públicas).
 
 ## O que tem aqui
 
@@ -85,4 +85,5 @@ uv run --with-requirements requirements-dev.txt python scripts/validar.py
 ## Licença
 
 [MIT](LICENSE) para o código deste repositório. Cada imagem mantém a licença do seu upstream,
-declarada no `image.yaml`.
+declarada no `image.yaml`. O fonte de
+componentes GPL fica indicado no `licenca` do `image.yaml` de cada imagem.

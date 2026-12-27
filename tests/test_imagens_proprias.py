@@ -13,7 +13,7 @@ IMAGENS = Path(__file__).resolve().parent.parent / "images"
 ORCA = IMAGENS / "orca"
 HERMES = IMAGENS / "hermes"
 MUSE4AI = IMAGENS / "muse4ai"
-SCRIPTS = ("entrypoint.sh", "homelab-guard", "wrappers/terraform", "wrappers/ansible-playbook")
+SCRIPTS = ("entrypoint.sh", "homelab-guard", "orca-claude-code", "wrappers/terraform", "wrappers/ansible-playbook")
 
 
 def ler(nome):
@@ -30,10 +30,69 @@ def test_orca_tarball_com_sha256_conferido():
     assert re.search(r"sha256sum -c|echo .*[0-9a-f]{64}", d)
 
 
-def test_orca_claude_code_e_codex_fixos():
+def test_orca_imagem_sem_claude_code():
+    """Proprietário, sem redistribuição: não pode ir numa imagem pública."""
+    d = ler("Dockerfile").replace("\\\n", " ")
+    instalacoes = [l for l in d.splitlines() if l.startswith("RUN") and "npm install" in l]
+    assert instalacoes and not any("@anthropic-ai/claude-code" in l for l in instalacoes)
+
+
+def test_orca_codex_e_claude_code_com_versao_fixa():
     d = ler("Dockerfile")
-    assert "@anthropic-ai/claude-code@2.1.332" in d
     assert "@openai/codex@0.175.0" in d
+    assert re.search(r"^ENV CLAUDE_CODE_VERSION=2\.1\.332$", d, re.M)
+
+
+def test_orca_path_do_home_vem_depois_do_path_da_imagem():
+    """Na frente, um binário no volume passaria por cima dos wrappers de proteção."""
+    (path,) = re.findall(r'^ENV PATH="([^"]*)"$', ler("Dockerfile"), re.M)
+    partes = path.split(":")
+    assert partes.index("/home/orca/.local/bin") > partes.index("$PATH")
+
+
+def test_orca_entrypoint_instala_claude_code_antes_do_serve_sem_travar():
+    e = ler("entrypoint.sh")
+    chamada = re.search(r"^orca-claude-code \|\| ", e, re.M)
+    assert chamada and chamada.start() < e.index("\nexec ")
+
+
+@pytest.fixture
+def claude_code(tmp_path):
+    """Roda o orca-claude-code com npm e claude falsos."""
+    log = tmp_path / "npm.log"
+    binarios, home = tmp_path / "bin", tmp_path / "home"
+    binarios.mkdir()
+    (home / ".local" / "bin").mkdir(parents=True)
+
+    def roda(instalada=None, npm_rc=0):
+        log.write_text("")
+        falso(binarios / "npm", f"printf '%s\\n' \"$*\" >> '{log}'\nexit {npm_rc}\n")
+        if instalada:
+            falso(home / ".local" / "bin" / "claude", f"echo '{instalada} (Claude Code)'\n")
+        env = {"PATH": f"{binarios}:{os.environ['PATH']}", "HOME": str(home), "CLAUDE_CODE_VERSION": "2.1.332"}
+        r = subprocess.run(["bash", str(ORCA / "orca-claude-code")], capture_output=True, text=True, env=env)
+        return r, log.read_text().splitlines()
+
+    roda.instalacao = f"install -g --prefix {home}/.local --no-fund --no-audit @anthropic-ai/claude-code@2.1.332"
+    return roda
+
+
+def test_orca_claude_code_na_versao_nao_chama_npm(claude_code):
+    r, chamadas = claude_code(instalada="2.1.332")
+    assert (r.returncode, chamadas) == (0, [])
+
+
+# 2.1.3320: versão que só contém a fixada como prefixo não conta.
+@pytest.mark.parametrize("instalada", [None, "2.1.331", "2.1.3320"])
+def test_orca_claude_code_ausente_ou_em_outra_versao_instala(claude_code, instalada):
+    r, chamadas = claude_code(instalada=instalada)
+    assert (r.returncode, chamadas) == (0, [claude_code.instalacao])
+
+
+def test_orca_claude_code_falha_do_npm_sai_com_erro(claude_code):
+    r, chamadas = claude_code(npm_rc=1)
+    assert r.returncode != 0 and chamadas == [claude_code.instalacao]
+    assert r.stderr.startswith("orca-claude-code: ")
 
 
 def test_orca_roda_sem_root():
@@ -82,7 +141,7 @@ def test_orca_scripts_sem_jinja():
 
 def test_orca_smoke_confere_no_pairing():
     dados = yaml.safe_load(ler("image.yaml"))
-    assert (dados["upstream"], dados["tag"], dados["visibilidade"]) == ("proprio", "1.4.323", "privado")
+    assert (dados["upstream"], dados["tag"], dados["visibilidade"]) == ("proprio", "1.4.323", "publico")
     assert dados["teste"]["entrypoint"] == "orca-ide"
     assert dados["teste"]["comando"] == ["serve", "--help"]
     assert dados["teste"]["saida"] == "--no-pairing"
@@ -236,7 +295,7 @@ def test_hermes_mesmo_orca_da_imagem_do_orca():
 def test_hermes_image_yaml():
     dados = yaml.safe_load((HERMES / "image.yaml").read_text())
     assert (dados["upstream"], dados["tag"], dados["visibilidade"]) == (
-        "nousresearch/hermes-agent", "v1.1.1", "privado")
+        "nousresearch/hermes-agent", "v1.1.1", "publico")
     assert dados["rootless"] == {
         "motivo": "s6-overlay exige PID 1 root e rebaixa os serviços",
         "mitigacao": ["cap_drop: ALL + cap_add mínimo", "no-new-privileges"],
