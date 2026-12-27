@@ -42,7 +42,7 @@ jobs:
         run: |
           artefatos="$RUNNER_TEMP/artefatos"
           entrada="$RUNNER_TEMP/entrada"
-          mkdir -p "$artefatos" "$entrada" out/.trivy-cache
+          mkdir -p "$artefatos" "$entrada" out/.trivy-cache out/.tmp
 
           # Com um artefato só, o download-artifact extrai direto em `path`, sem o subdiretório
           # cadeia-<img>: o nome da imagem vem do estado.json, não do caminho.

@@ -73,6 +73,10 @@ jobs:
       fail-fast: false
       matrix:
         imagem: ${{ fromJSON(needs.matriz.outputs.imagens) }}
+    # Push e dispatch do rescan publicam a mesma imagem: em fila, a tag móvel fica com o último.
+    concurrency:
+      group: publicar-imagem-${{ matrix.imagem }}
+      cancel-in-progress: false
     # O actionlint 1.7.12 ainda rejeita a forma `$/` que o zizmor pede.
     uses: ./.github/workflows/cadeia.yml # zizmor: ignore[self-repository]
     with:

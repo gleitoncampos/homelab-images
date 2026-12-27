@@ -7,12 +7,17 @@
 # 2. `destroy` e `apply` sem arquivo de plano são recusados: só `apply <plano>`.
 # 3. No `apply <plano>`, o plano é lido com `show -json` e é recusado se o
 #    recurso de HOMELAB_ALVO_TF (tipo.nome: a máquina onde este terraform roda)
-#    tiver `delete` (destroy ou replace): o processo morreria no meio do apply.
+#    tiver ação além de `no-op`/`read`: destroy, replace ou update in-place que
+#    reinicie a máquina matariam o processo no meio do apply.
 #    Sem a variável, ou falhando a leitura, recusa.
 # 4. O guard confere os links do clone, mas o Orca roda em WORKTREE: o state
 #    que vale é o do diretório efetivo (-chdir ou $PWD). Fora o `init`, todo
 #    subcomando guardado exige ali um terraform.tfstate que seja link e resolva
 #    dentro do share; senão o backend local o trataria como VAZIO.
+# 5. Só o workspace default: fora dele o state vem de terraform.tfstate.d/, que
+#    o link não cobre. TF_WORKSPACE e `workspace new|select` de outro são
+#    recusados, e também `state push|rm|mv` e `force-unlock`, que mexem no state
+#    sem plano.
 set -u
 
 TF=/usr/bin/terraform
@@ -47,6 +52,8 @@ recusa() {
   exit 1
 }
 
+[ "${TF_WORKSPACE:-default}" = default ] || recusa "TF_WORKSPACE='$TF_WORKSPACE': só o workspace default usa o state do share"
+
 # `init` fica de fora: com backend local ele só prepara o .terraform/ e não lê
 # nem grava state. (O guard acima já exige os links do repo efetivo.)
 if [ "$sub" != init ]; then
@@ -58,6 +65,16 @@ if [ "$sub" != init ]; then
 fi
 
 case "$sub" in
+  state)
+    case "${2:-}" in
+      push|rm|mv) recusa "'state $2' mexe no state sem plano" ;;
+    esac ;;
+  force-unlock)
+    recusa "force-unlock não roda aqui" ;;
+  workspace)
+    case "${2:-}" in
+      new|select) [ "${!#}" = default ] || recusa "workspace '${!#}': só o default usa o state do share" ;;
+    esac ;;
   destroy)
     recusa "destroy direto não roda aqui; use 'plan -destroy -out=<plano>' e 'apply <plano>'" ;;
   apply)
@@ -88,13 +105,13 @@ try:
 except ValueError:
     sys.exit(2)
 for rc in p.get("resource_changes") or []:
-    if rc.get("type") == tipo and rc.get("name") == nome and "delete" in (rc.get("change") or {}).get("actions", []):
+    if rc.get("type") == tipo and rc.get("name") == nome and set((rc.get("change") or {}).get("actions", [])) - {"no-op", "read"}:
         print(rc.get("address"), rc["change"]["actions"], file=sys.stderr)
         sys.exit(3)
 ' "${alvo%%.*}" "${alvo#*.}"
     case $? in
       0) ;;
-      3) recusa "o plano destrói ou substitui o $alvo (a máquina onde este terraform roda)" ;;
+      3) recusa "o plano altera o $alvo (a máquina onde este terraform roda)" ;;
       *) recusa "plano '$plano' ilegível (JSON inválido)" ;;
     esac
     ;;

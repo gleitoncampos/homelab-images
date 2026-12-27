@@ -11,17 +11,23 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
-        ansible ca-certificates curl gh git make nodejs npm openssh-client \
+        ansible ca-certificates curl gh git gpg make nodejs npm openssh-client \
         python3-cryptography python3-venv rsync \
     && install -d -m 0755 /etc/apt/keyrings \
     && curl -fsSL -o /etc/apt/keyrings/docker.asc https://download.docker.com/linux/debian/gpg \
     && curl -fsSL -o /etc/apt/keyrings/hashicorp.asc https://apt.releases.hashicorp.com/gpg \
+    # Fingerprints publicados: docs.docker.com (instalação no Debian) e hashicorp.com/security.
+    && for chave in docker.asc:9DC858229FC7DD38854AE2D88D81803C0EBFCD88 \
+                    hashicorp.asc:D55C0D1AC78A8D8126CB631CFC9CA96ACA026560; do \
+        fpr=$(gpg --show-keys --with-colons "/etc/apt/keyrings/${chave%%:*}" | awk -F: '$1 == "pub" {p = 1; next} $1 == "fpr" && p {print $10; p = 0}'); \
+        [ "$fpr" = "${chave#*:}" ] || { echo "fingerprint de ${chave%%:*} difere: '$fpr'" >&2; exit 1; }; \
+    done \
     && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable" \
         > /etc/apt/sources.list.d/docker.list \
     && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/hashicorp.asc] https://apt.releases.hashicorp.com trixie main" \
         > /etc/apt/sources.list.d/hashicorp.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends docker-ce-cli terraform \
+    && apt-get install -y --no-install-recommends docker-ce-cli=5:29.10.2-1~debian.13~trixie terraform=1.17.3-1 \
     && rm -rf /var/lib/apt/lists/* \
     # A collection awx não é usada e o nome settings.py dela reprova o Dockle (CIS-DI-0010).
     && rm -r /usr/lib/python3/dist-packages/ansible_collections/awx

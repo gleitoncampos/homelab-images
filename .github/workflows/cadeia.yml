@@ -15,6 +15,8 @@ on:
 
 jobs:
   cadeia:
+    # Num workflow_call, `github.repository` é o do chamador: outro repo não assina com esta identidade.
+    if: github.repository == 'gleitoncampos/homelab-images'
     runs-on: ubuntu-24.04
     steps:
       - uses: insightsengineering/disk-space-reclaimer@dae9fabcb8febe09f6585471948acf9dc9a57489 # v1.1.2
@@ -71,6 +73,32 @@ jobs:
           digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$imutavel" | sed -n "s|^$repo@||p")
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest inválido: '$digest'" >&2; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # Com o GITHUB_TOKEN num repo público, o pacote pode nascer público. Imagem `privado` só segue
+      # se o registro recusar o pull anônimo; resposta inesperada da sonda também para (fail-closed).
+      - if: inputs.publicar && github.ref == 'refs/heads/main'
+        env:
+          IMG: ${{ inputs.imagem }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          visibilidade=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["visibilidade"])' "images/$IMG/image.yaml")
+          [ "$visibilidade" = privado ] || { echo "$IMG: visibilidade $visibilidade, sem sonda"; exit 0; }
+          repo="gleitoncampos/$IMG"
+          codigo=$(curl -sS -o "$RUNNER_TEMP/token.json" -w '%{http_code}' "https://ghcr.io/token?scope=repository:$repo:pull") || true
+          case "$codigo" in
+            200) ;;
+            401|403|404) echo "$IMG: sem token anônimo ($codigo), pacote privado"; exit 0 ;;
+            *) echo "::error::sonda de visibilidade: token anônimo respondeu '$codigo'"; exit 1 ;;
+          esac
+          token=$(jq -r '.token // empty' "$RUNNER_TEMP/token.json")
+          [ -n "$token" ] || { echo "::error::sonda de visibilidade: resposta sem token"; exit 1; }
+          codigo=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+            -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+            "https://ghcr.io/v2/$repo/manifests/$DIGEST") || true
+          case "$codigo" in
+            401|403|404) echo "$IMG: pull anônimo recusado ($codigo), pacote privado" ;;
+            200) echo "::error::$IMG é privado no image.yaml, mas ghcr.io/$repo aceita pull anônimo. Torne o pacote privado no GHCR e publique de novo."; exit 1 ;;
+            *) echo "::error::sonda de visibilidade: manifest respondeu '$codigo'"; exit 1 ;;
+          esac
       - if: inputs.publicar && github.ref == 'refs/heads/main'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - if: inputs.publicar && github.ref == 'refs/heads/main'

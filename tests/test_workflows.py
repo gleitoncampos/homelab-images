@@ -602,3 +602,143 @@ def test_tag_movel_aponta_para_o_digest_assinado(tmp_path, remoto, codigo):
         f"buildx imagetools create --prefer-index=false -t {repo}:1.2 {repo}@{DIGEST}"
     )
     assert chamadas[1].startswith(f"buildx imagetools inspect {repo}:1.2 ")
+
+
+def test_cadeia_so_roda_neste_repositorio():
+    # Num workflow_call, `github.repository` é o do chamador: outro repo não assina com esta identidade.
+    job = ler("cadeia.yml")["jobs"]["cadeia"]
+    assert job["if"] == "github.repository == 'gleitoncampos/homelab-images'"
+    readme = (WORKFLOWS.parent.parent / "README.md").read_text()
+    assert "--certificate-github-workflow-repository=gleitoncampos/homelab-images" in readme
+    assert "--certificate-github-workflow-ref=refs/heads/main" in readme
+    assert re.search(r"gh attestation verify .*--repo gleitoncampos/homelab-images", readme)
+
+
+def test_publicacao_serializada_por_imagem():
+    # Push e dispatch do rescan rodam o mesmo job: em paralelo, o último a terminar decide a móvel.
+    job = ler("publicar.yml")["jobs"]["imagens"]
+    assert job["concurrency"] == {
+        "group": "publicar-imagem-${{ matrix.imagem }}",
+        "cancel-in-progress": False,
+    }
+
+
+def test_scan_dos_workflows_cria_o_tmp_em_disco():
+    # O Trivy do Makefile monta out/.tmp como /tmp; sem o diretório, o docker o cria como root.
+    for nome, id_job in (("rescan.yml", "rescan"), ("relatorio.yml", "relatorio")):
+        (run,) = [
+            p["run"] for p in ler(nome)["jobs"][id_job]["steps"] if "print-trivy" in p.get("run", "")
+        ]
+        (mkdir,) = [l for l in run.splitlines() if "out/.trivy-cache" in l]
+        assert "out/.tmp" in mkdir.split(), nome
+
+
+def test_renovate_atualiza_os_contexts_do_bake():
+    raiz = WORKFLOWS.parent.parent
+    renovate = json.loads((raiz / "renovate.json").read_text())
+    (gerente,) = [
+        g for g in renovate["customManagers"] if "/^docker-bake\\.hcl$/" in g["managerFilePatterns"]
+    ]
+    assert gerente["datasourceTemplate"] == "docker"
+    bake = (raiz / "docker-bake.hcl").read_text()
+    achados = [
+        m.groupdict()
+        for padrao in gerente["matchStrings"]
+        for m in re.finditer(padrao.replace("(?<", "(?P<"), bake)
+    ]
+    esperado = re.findall(
+        r'^\s*"([^":]+):([^"]+)"\s*=\s*"docker-image://\1:\2@(sha256:[0-9a-f]{64})"$', bake, re.M
+    )
+    assert len(esperado) == 2
+    assert [(a["depName"], a["currentValue"], a["currentDigest"]) for a in achados] == esperado
+    # Chave e valor mudam juntos: o nome da chave é o FROM do fork.
+    modelo = gerente["autoReplaceStringTemplate"]
+    assert modelo.count("{{{depName}}}:{{{newValue}}}") == 2 and "{{{newDigest}}}" in modelo
+
+
+CURL_FALSO = """#!/bin/bash
+saida=/dev/null
+url=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) saida=$2; shift ;;
+    -w|-H) shift ;;
+    https://*) url=$1 ;;
+  esac
+  shift
+done
+echo "$url" >> "$REGISTRO"
+case "$url" in
+  */token\\?*) codigo=$CODIGO_TOKEN; [ "$codigo" != 200 ] || echo '{"token": "anonimo"}' > "$saida" ;;
+  */manifests/*) codigo=$CODIGO_MANIFESTO ;;
+esac
+printf '%s' "$codigo"
+[ "$codigo" != 000 ] || exit 7
+"""
+
+
+def rodar_sonda(tmp_path, visibilidade, token, manifesto):
+    """Roda o `run:` da sonda de visibilidade com um curl falso."""
+    imagem = tmp_path / "images" / "alfa"
+    imagem.mkdir(parents=True)
+    (imagem / "image.yaml").write_text(f'tag: "1.2"\nvisibilidade: {visibilidade}\n')
+    binario = tmp_path / "curl"
+    binario.write_text(CURL_FALSO)
+    binario.chmod(0o755)
+    registro = tmp_path / "chamadas"
+    registro.touch()
+    caminho = os.pathsep.join([str(tmp_path), str(Path(sys.executable).parent), os.environ["PATH"]])
+    processo = subprocess.run(
+        ["bash", "-e", "-o", "pipefail", "-c", passos_cadeia()[indice("ghcr.io/token")]["run"]],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "PATH": caminho,
+            "IMG": "alfa",
+            "DIGEST": DIGEST,
+            "RUNNER_TEMP": str(tmp_path),
+            "REGISTRO": str(registro),
+            "CODIGO_TOKEN": token,
+            "CODIGO_MANIFESTO": manifesto,
+        },
+        capture_output=True,
+        text=True,
+    )
+    return processo, registro.read_text().splitlines()
+
+
+def test_sonda_de_visibilidade_entre_o_push_e_a_assinatura():
+    passo = passos_cadeia()[indice("ghcr.io/token")]
+    assert passo["if"] == "inputs.publicar && github.ref == 'refs/heads/main'"
+    assert passo["env"] == {"IMG": "${{ inputs.imagem }}", "DIGEST": "${{ steps.push.outputs.digest }}"}
+    assert "${{" not in passo["run"]
+    assert indice("docker push") < indice("ghcr.io/token") < indice("cosign sign")
+
+
+@pytest.mark.parametrize(
+    "token, manifesto, codigo",
+    [
+        ("200", "200", 1),  # pull anônimo funciona: pacote público
+        ("403", "-", 0),  # o registro nem dá token anônimo
+        ("401", "-", 0),
+        ("200", "401", 0),
+        ("200", "403", 0),
+        ("200", "404", 0),
+        ("500", "-", 1),  # resposta inesperada: fail-closed
+        ("000", "-", 1),
+        ("200", "500", 1),
+        ("200", "000", 1),
+    ],
+)
+def test_sonda_barra_imagem_privada_publica(tmp_path, token, manifesto, codigo):
+    processo, chamadas = rodar_sonda(tmp_path, "privado", token, manifesto)
+    assert processo.returncode == codigo, processo.stdout + processo.stderr
+    assert chamadas[0] == "https://ghcr.io/token?scope=repository:gleitoncampos/alfa:pull"
+    if manifesto != "-":
+        assert chamadas[1] == f"https://ghcr.io/v2/gleitoncampos/alfa/manifests/{DIGEST}"
+
+
+def test_sonda_pula_imagem_publica(tmp_path):
+    processo, chamadas = rodar_sonda(tmp_path, "publico", "200", "200")
+    assert processo.returncode == 0, processo.stderr
+    assert chamadas == []

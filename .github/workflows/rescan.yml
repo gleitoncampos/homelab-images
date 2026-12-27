@@ -36,7 +36,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p out/.trivy-cache
+          mkdir -p out/.trivy-cache out/.tmp
           # O mesmo Trivy (e o mesmo pin) do Makefile.
           # shellcheck disable=SC2016 # $(TRIVY) é variável do make, não do shell.
           comando=$(make -s --eval 'print-trivy: ; @echo $(TRIVY)' print-trivy)

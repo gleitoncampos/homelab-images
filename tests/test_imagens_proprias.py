@@ -53,6 +53,23 @@ def test_orca_so_o_cliente_docker():
     assert "docker-ce " not in d and "docker-ce-cli" in d
 
 
+def test_orca_docker_cli_e_terraform_com_versao_fixa():
+    d = ler("Dockerfile")
+    (linha,) = [l for l in d.splitlines() if "apt-get install" in l and "docker-ce-cli" in l]
+    pacotes = [p for p in linha.split("--no-install-recommends")[1].split() if p != "\\"]
+    assert len(pacotes) == 2
+    assert re.fullmatch(r"docker-ce-cli=5:\d+\.\d+\.\d+-\S+", pacotes[0])
+    assert re.fullmatch(r"terraform=\d+\.\d+\.\d+-1", pacotes[1])
+
+
+def test_orca_chaves_apt_com_fingerprint_conferida():
+    d = ler("Dockerfile")
+    assert "gpg --show-keys --with-colons" in d
+    # docs.docker.com (instalação no Debian) e hashicorp.com/security.
+    for fpr in ("9DC858229FC7DD38854AE2D88D81803C0EBFCD88", "D55C0D1AC78A8D8126CB631CFC9CA96ACA026560"):
+        assert fpr in d
+
+
 def test_orca_nenhum_segredo_na_imagem():
     for nome in ("Dockerfile", *SCRIPTS):
         assert not re.search(r"(?i)(token|senha|password|secret)\s*=", ler(nome)), nome
@@ -126,13 +143,21 @@ if [ "$1" = show ]; then cat -- "$3"; fi
     stack.mkdir()
     (mnt / "terraform.tfstate").write_text("{}")
     (stack / "terraform.tfstate").symlink_to(mnt / "terraform.tfstate")
-    for nome, acoes in (("ok", ["update"]), ("delete", ["delete"]), ("replace", ["delete", "create"])):
+    # Outro recurso pode mudar; o alvo, só no-op ou read.
+    outro = {"address": "b_t.m", "type": "b_t", "name": "m", "change": {"actions": ["update"]}}
+    for nome, acoes in (
+        ("ok", ["no-op"]),
+        ("leitura", ["read"]),
+        ("update", ["update"]),
+        ("delete", ["delete"]),
+        ("replace", ["delete", "create"]),
+    ):
         recurso = {"address": "module.x.a_t.n", "type": "a_t", "name": "n", "change": {"actions": acoes}}
-        (stack / nome).write_text(json.dumps({"resource_changes": [recurso]}))
+        (stack / nome).write_text(json.dumps({"resource_changes": [recurso, outro]}))
 
-    def roda(*args, alvo="a_t.n"):
+    def roda(*args, alvo="a_t.n", **extra):
         log.write_text("")
-        env = {"PATH": os.environ["PATH"], "HOMELAB_NAS_MOUNT": str(mnt), "HOMELAB_ALVO_TF": alvo}
+        env = {"PATH": os.environ["PATH"], "HOMELAB_NAS_MOUNT": str(mnt), "HOMELAB_ALVO_TF": alvo, **extra}
         r = subprocess.run(["bash", str(wrapper), *args], capture_output=True, text=True, env=env, cwd=stack)
         return r.returncode, log.read_text().splitlines()
 
@@ -145,11 +170,13 @@ def test_orca_terraform_recusa_destroy_e_apply_sem_plano(terraform, args):
     assert rc != 0 and chamadas == []
 
 
-def test_orca_terraform_aplica_plano_sem_delete_do_alvo(terraform):
-    assert terraform("apply", "ok") == (0, ["show -json ok", "apply ok"])
+@pytest.mark.parametrize("plano", ["ok", "leitura"])
+def test_orca_terraform_aplica_plano_sem_mudanca_no_alvo(terraform, plano):
+    assert terraform("apply", plano) == (0, [f"show -json {plano}", f"apply {plano}"])
 
 
-@pytest.mark.parametrize("plano", ["delete", "replace"])
+# Um update in-place que reinicie a máquina também mata o processo no meio do apply.
+@pytest.mark.parametrize("plano", ["update", "delete", "replace"])
 def test_orca_terraform_recusa_plano_que_destroi_o_alvo(terraform, plano):
     rc, chamadas = terraform("apply", plano)
     assert rc != 0 and chamadas == [f"show -json {plano}"]
@@ -159,6 +186,32 @@ def test_orca_terraform_recusa_plano_que_destroi_o_alvo(terraform, plano):
 def test_orca_terraform_recusa_alvo_mal_formado(terraform, alvo):
     rc, chamadas = terraform("apply", "delete", alvo=alvo)
     assert rc != 0 and not any(c.startswith("apply") for c in chamadas)
+
+
+@pytest.mark.parametrize("args", [
+    ("state", "push", "x.tfstate"),
+    ("state", "rm", "a_t.n"),
+    ("state", "mv", "a_t.n", "a_t.m"),
+    ("force-unlock", "123"),
+    ("workspace", "new", "dev"),
+    ("workspace", "select", "dev"),
+    ("workspace", "select", "-or-create", "dev"),
+])
+def test_orca_terraform_recusa_mexer_no_state_e_no_workspace(terraform, args):
+    rc, chamadas = terraform(*args)
+    assert rc != 0 and chamadas == []
+
+
+@pytest.mark.parametrize("args", [("state", "list"), ("workspace", "select", "default"), ("plan",)])
+def test_orca_terraform_deixa_leitura_e_workspace_default(terraform, args):
+    assert terraform(*args) == (0, [" ".join(args)])
+
+
+def test_orca_terraform_recusa_tf_workspace_fora_do_default(terraform):
+    # Fora do default o state vem de terraform.tfstate.d/, que o link não cobre.
+    rc, chamadas = terraform("plan", TF_WORKSPACE="dev")
+    assert rc != 0 and chamadas == []
+    assert terraform("plan", TF_WORKSPACE="default") == (0, ["plan"])
 
 
 def test_hermes_base_com_digest():

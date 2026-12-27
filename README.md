@@ -5,7 +5,7 @@
 Fábrica de imagens de container endurecidas de um homelab: cada imagem é construída, corrigida,
 verificada, assinada e publicada em `ghcr.io/gleitoncampos/<nome>` por uma pipeline do GitHub.
 
-> A cadeia, o relatório e a assinatura estão prontos; ainda não há imagem em `images/`.
+> Imagens em `images/`: `orca`, `hermes` (privadas) e `muse4ai` (pública).
 
 ## O que tem aqui
 
@@ -63,10 +63,15 @@ Troque `<nome>`, `<tag>` e `<digest>` pelos valores do relatório:
 cosign verify \
   --certificate-identity=https://github.com/gleitoncampos/homelab-images/.github/workflows/cadeia.yml@refs/heads/main \
   --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository=gleitoncampos/homelab-images \
+  --certificate-github-workflow-ref=refs/heads/main \
   ghcr.io/gleitoncampos/<nome>:<tag>@<digest>
+gh attestation verify oci://ghcr.io/gleitoncampos/<nome>@<digest> --repo gleitoncampos/homelab-images
 ```
 
-A identidade é exata: só passa o que foi assinado pelo workflow `cadeia.yml` na branch `main`.
+A identidade é exata: só passa o que foi assinado pelo workflow `cadeia.yml` na branch `main`,
+disparado por este repositório. O `cadeia.yml` é reutilizável, e a identidade sozinha também
+casaria com outro repositório que o chamasse.
 
 ## Desenvolvimento
 

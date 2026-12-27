@@ -31,6 +31,16 @@
         "(?:^|\\n)upstream:[ \\t]*[\"']?(?<depName>[^\\s\"'#]+)[\\s\\S]*?\\ntag:[ \\t]*[\"']?(?<currentValue>[^\\s\"'#]+)"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Bases dos contexts do bake: a chave é o FROM do fork e muda junto com o valor",
+      "managerFilePatterns": ["/^docker-bake\\.hcl$/"],
+      "matchStrings": [
+        "\"(?<depName>[^\":\\s]+):(?<currentValue>[^\"@\\s]+)\"\\s*=\\s*\"docker-image://[^\":\\s]+:[^\"@\\s]+@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "autoReplaceStringTemplate": "\"{{{depName}}}:{{{newValue}}}\" = \"docker-image://{{{depName}}}:{{{newValue}}}@{{{newDigest}}}\"",
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
