@@ -80,7 +80,11 @@ if contexto:
     m = re.fullmatch(r"https://github\.com/(.+?)\.git#([0-9a-f]{40})", contexto)
     if not m:
         sys.exit("ERRO lint: contexto_git fora do formato https://github.com/<fork>.git#<sha>")
-    url = f"https://raw.githubusercontent.com/{m[1]}/{m[2]}/Dockerfile"
+    img = sys.argv[1].split("/")[-2]
+    bake = open("docker-bake.hcl").read()
+    bloco = re.search(rf'^target "{img}" \{{(.*?)^\}}', bake, re.M | re.S)
+    arquivo = bloco and re.search(r'^\s*dockerfile\s*=\s*"([^"]+)"', bloco[1], re.M)
+    url = f"https://raw.githubusercontent.com/{m[1]}/{m[2]}/{arquivo[1] if arquivo else 'Dockerfile'}"
     urllib.request.urlretrieve(url, sys.argv[2])
 endef
 

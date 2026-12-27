@@ -87,6 +87,24 @@ def test_contexto_git_tag_e_sha7():
     )
 
 
+@pytest.mark.parametrize("sha, erro", [
+    ("0123456789abcdef0123456789abcdef01234567", None),
+    ("0123456", "contexto_git sem SHA de 40 caracteres"),
+    ("feat/docker", "contexto_git sem SHA de 40 caracteres"),
+])
+def test_contexto_git_exige_sha40(tmp_path, sha, erro):
+    """Imagem com contexto_git não tem Dockerfile local, e a referência é o SHA inteiro."""
+    repo(tmp_path, FROM)
+    (tmp_path / "images" / "x" / "Dockerfile").unlink()
+    (tmp_path / "images" / "x" / "image.yaml").write_text(
+        'upstream: proprio\ntag: "0123456"\n'
+        f'contexto_git: "https://github.com/exemplo/fork.git#{sha}"\n'
+        "visibilidade: publico\nlicenca: MIT\nrootless: true\n"
+        'teste: {comando: [], entrypoint: null, saida: "x", tmpfs: []}\n'
+    )
+    assert validar(tmp_path) == ((1, [f"ERRO x: {erro}"]) if erro else (0, []))
+
+
 def test_proprio_sem_digest_passa():
     assert validar("proprio") == (0, [])
 

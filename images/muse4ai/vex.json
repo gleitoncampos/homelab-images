@@ -1,0 +1,8 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/gleitoncampos/homelab-images/images/muse4ai/vex.json",
+  "author": "gleitoncampos",
+  "timestamp": "2026-12-26T00:00:00Z",
+  "version": 1,
+  "statements": []
+}

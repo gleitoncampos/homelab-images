@@ -2,6 +2,8 @@ import json
 import os
 import re
 import subprocess
+import sys
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -10,6 +12,7 @@ import yaml
 IMAGENS = Path(__file__).resolve().parent.parent / "images"
 ORCA = IMAGENS / "orca"
 HERMES = IMAGENS / "hermes"
+MUSE4AI = IMAGENS / "muse4ai"
 SCRIPTS = ("entrypoint.sh", "homelab-guard", "wrappers/terraform", "wrappers/ansible-playbook")
 
 
@@ -199,3 +202,41 @@ def test_hermes_dockle_aceita_so_o_nome_settings_py():
     makefile = (IMAGENS.parent / "Makefile").read_text()
     assert re.search(r"^DOCKLE_ACEITA_hermes := settings\.py$", makefile, re.M)
     assert "$(addprefix --accept-file ,$(DOCKLE_ACEITA_$(IMG)))" in makefile
+
+
+def muse4ai_bake():
+    bake = (IMAGENS.parent / "docker-bake.hcl").read_text()
+    bloco = re.search(r'^target "muse4ai" \{\n(.*?)^\}', bake, re.M | re.S)
+    assert bloco, "sem target muse4ai no docker-bake.hcl"
+    return dict(re.findall(r'^\s*(\w+)\s*=\s*"([^"]*)"', bloco[1], re.M))
+
+
+def test_muse4ai_bake_aponta_o_mesmo_sha_do_image_yaml():
+    dados = yaml.safe_load((MUSE4AI / "image.yaml").read_text())
+    contexto = "https://github.com/gleitoncampos/muse4ai.git#dfcca61c49b54784ff64a0216cc5d014a2b21ae7"
+    assert dados["contexto_git"] == muse4ai_bake()["context"] == contexto
+    assert muse4ai_bake()["dockerfile"] == "docker/Dockerfile"
+    assert (dados["upstream"], dados["tag"], dados["visibilidade"]) == ("proprio", "dfcca61", "publico")
+    assert dados["rootless"] is True
+
+
+def test_muse4ai_lint_baixa_o_dockerfile_do_caminho_do_bake(monkeypatch, tmp_path):
+    """O Dockerfile do fork fica em docker/, não na raiz do contexto."""
+    makefile = (IMAGENS.parent / "Makefile").read_text()
+    codigo = re.search(r"^define FORK_PY\n(.*?)^endef$", makefile, re.M | re.S)[1]
+    pedidos = []
+    # Guarda de rede: o download vira registro da URL.
+    monkeypatch.setattr(urllib.request, "urlretrieve", lambda url, destino: pedidos.append((url, destino)))
+    monkeypatch.setattr(sys, "argv", ["-c", "images/muse4ai/image.yaml", str(tmp_path / "Dockerfile")])
+    monkeypatch.chdir(IMAGENS.parent)
+    exec(codigo, {})
+    assert pedidos == [(
+        "https://raw.githubusercontent.com/gleitoncampos/muse4ai/"
+        "dfcca61c49b54784ff64a0216cc5d014a2b21ae7/docker/Dockerfile",
+        str(tmp_path / "Dockerfile"),
+    )]
+
+
+def test_muse4ai_dockle_aceita_so_a_camada_do_copa():
+    linhas = (MUSE4AI / ".dockleignore").read_text().splitlines()
+    assert [linha for linha in linhas if linha and not linha.startswith("#")] == ["DKL-DI-0005"]

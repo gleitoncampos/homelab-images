@@ -1,0 +1,14 @@
+upstream: proprio
+tag: dfcca61
+contexto_git: https://github.com/gleitoncampos/muse4ai.git#dfcca61c49b54784ff64a0216cc5d014a2b21ae7
+visibilidade: publico
+licenca: >-
+  Muse4AI MIT (LICENSE de andrew-babo/muse4ai, mantida no fork gleitoncampos/muse4ai). Electron
+  MIT, com Chromium e dependências sob as licenças próprias; pacotes Ubuntu sob as licenças próprias.
+rootless: true
+# Sem tela nem rede: o binário do app em modo Node carrega as bibliotecas do sistema e sai.
+teste:
+  comando: ["ELECTRON_RUN_AS_NODE=1", "/opt/muse4ai/muse4ai-app", "-p", "'electron ' + process.versions.electron"]
+  entrypoint: env
+  saida: "^electron [0-9]+\\."
+  tmpfs: ["/tmp"]
