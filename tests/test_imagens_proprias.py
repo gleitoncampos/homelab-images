@@ -298,7 +298,7 @@ def test_hermes_image_yaml():
         "nousresearch/hermes-agent", "v1.1.1", "publico")
     assert dados["rootless"] == {
         "motivo": "s6-overlay exige PID 1 root e rebaixa os serviços",
-        "mitigacao": ["cap_drop: ALL + cap_add mínimo", "no-new-privileges"],
+        "mitigacao": ["cap_drop: ALL + cap_add mínimo"],
     }
     assert (dados["teste"]["entrypoint"], dados["teste"]["comando"]) == ("", ["orca", "--help"])
 

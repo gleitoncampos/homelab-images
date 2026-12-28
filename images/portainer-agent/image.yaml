@@ -6,8 +6,8 @@ licenca: >-
   Portainer Agent sob licença zlib (LICENSE de portainer/agent). Dependências sob as licenças próprias.
 rootless:
   motivo: >-
-    precisa do socket do Docker e de /var/lib/docker/volumes (diretório root, modo 0701) e grava o
-    certificado autoassinado no próprio diretório de trabalho
+    precisa do socket do Docker e de /var/lib/docker/volumes (diretório root, modo 0701). Risco
+    residual: socket com escrita equivale a root no host
   mitigacao:
     - "cap_drop: ALL + cap_add CHOWN, DAC_OVERRIDE, FOWNER (navegação de volumes)"
     - "AGENT_SECRET obrigatório"
