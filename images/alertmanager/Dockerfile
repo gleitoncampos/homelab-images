@@ -1,0 +1,1 @@
+FROM quay.io/prometheus/alertmanager:v0.35.1@sha256:9c6c44a21180ab1aad3e3dd94a868ff0ac1870304414593d14bca5066eecf77d

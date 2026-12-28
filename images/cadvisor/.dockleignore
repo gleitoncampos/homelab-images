@@ -1,0 +1,2 @@
+# Root: socket do containerd e /var/lib/docker (exceção de rootless no image.yaml).
+CIS-DI-0001

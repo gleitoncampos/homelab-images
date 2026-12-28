@@ -1,0 +1,13 @@
+upstream: grafana/alloy
+tag: v1.22.1
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Alloy Apache-2.0 (LICENSE e LICENSING.md de grafana/alloy; um arquivo de regras sob MIT). A base é
+  Ubuntu: pacotes sob as licenças próprias (GPL incluída), com fonte em https://launchpad.net/ubuntu
+rootless: true
+teste:
+  comando: ["--version"]
+  entrypoint: null
+  saida: 'alloy, version v?\d+\.\d+'
+  tmpfs: ["/tmp"]

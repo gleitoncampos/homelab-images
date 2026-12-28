@@ -1,0 +1,20 @@
+upstream: ghcr.io/google/cadvisor
+tag: v0.61.1
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  cAdvisor Apache-2.0 (LICENSE de google/cadvisor). Dependências sob as licenças próprias. A base é Alpine: busybox (GPL-2.0) e demais pacotes sob
+  as licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless:
+  motivo: >-
+    precisa de root: o socket do containerd é root:root 0660 (sem ele não há métrica por container) e
+    /var/lib/docker é root 0710; como não-root o uso de disco não é lido
+  mitigacao:
+    - "cap_drop: ALL + cap_add DAC_READ_SEARCH (leitura das camadas de containers de outros uids)"
+    - "read_only: true e todos os binds somente leitura (/, /sys, /var/lib/docker e os dois sockets)"
+    - "sem porta publicada: só a overlay de monitoramento"
+teste:
+  comando: ["--version"]
+  entrypoint: null
+  saida: 'cAdvisor version v?\d+\.\d+'
+  tmpfs: ["/tmp"]

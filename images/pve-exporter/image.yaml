@@ -1,0 +1,13 @@
+upstream: prompve/prometheus-pve-exporter
+tag: 3.11.0
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  prometheus-pve-exporter Apache-2.0 (LICENSE de prometheus-pve/prometheus-pve-exporter). Dependências sob as licenças próprias. A base é Alpine: busybox (GPL-2.0) e demais pacotes sob
+  as licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless: true
+teste:
+  comando: ["--help"]
+  entrypoint: null
+  saida: 'usage: pve_exporter'
+  tmpfs: ["/tmp"]

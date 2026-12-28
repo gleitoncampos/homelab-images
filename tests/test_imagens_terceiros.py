@@ -9,7 +9,27 @@ import yaml
 RAIZ = Path(__file__).resolve().parent.parent
 
 
-@pytest.mark.parametrize("nome", ["traefik", "portainer-ce", "portainer-agent", "pause"])
+TERCEIROS = [
+    "traefik",
+    "portainer-ce",
+    "portainer-agent",
+    "pause",
+    "prometheus",
+    "node-exporter",
+    "cadvisor",
+    "grafana",
+    "pve-exporter",
+    "nut-exporter",
+    "blackbox-exporter",
+    "json-exporter",
+    "alertmanager",
+    "ntfy",
+    "loki",
+    "alloy",
+]
+
+
+@pytest.mark.parametrize("nome", TERCEIROS)
 def test_terceiro_from_com_tag_e_digest_e_target(nome):
     diretorio = RAIZ / "images" / nome
     dados = yaml.safe_load((diretorio / "image.yaml").read_text())
