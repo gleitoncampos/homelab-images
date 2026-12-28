@@ -287,16 +287,84 @@ def test_estado_json_sempre_gerado():
         assert re.search(rf"\b{chave}:", passo["run"]), chave
 
 
-def test_renovate_automerge_so_digest():
+def regras_do_renovate():
     renovate = json.loads((WORKFLOWS.parent.parent / "renovate.json").read_text())
     assert "automerge" not in renovate
-    com_automerge = [r for r in renovate["packageRules"] if r.get("automerge") is True]
-    assert com_automerge
+    return renovate["packageRules"]
+
+
+def regra_de_automerge(tipo):
+    (regra,) = [
+        r
+        for r in regras_do_renovate()
+        if r.get("automerge") is True and tipo in r["matchUpdateTypes"]
+    ]
+    return regra
+
+
+def test_renovate_automerge_so_em_images():
+    com_automerge = [r for r in regras_do_renovate() if r.get("automerge") is True]
+    assert [(r["matchManagers"], r["matchUpdateTypes"]) for r in com_automerge] == [
+        (["dockerfile"], ["digest", "pinDigest"]),
+        (["dockerfile", "custom.regex"], ["major", "minor", "patch"]),
+    ]
     for regra in com_automerge:
-        assert regra["matchUpdateTypes"]
-        assert set(regra["matchUpdateTypes"]) <= {"digest", "pinDigest"}
-        assert regra.get("matchManagers") == ["dockerfile"]
-        assert regra.get("matchFileNames") == ["images/**"]
+        assert regra["platformAutomerge"] is True
+
+
+def test_renovate_digest_entra_sozinho_so_na_base_do_orca():
+    # Nas imagens de terceiro o FROM é o próprio app: tag repuxada pelo upstream mudaria o
+    # conteúdo sem mudar a versão no índice, e chegaria sem quarentena.
+    assert regra_de_automerge("digest")["matchFileNames"] == ["images/orca/**"]
+
+
+def test_renovate_versao_em_images_sem_espera_e_o_resto_com_3_dias():
+    # A espera de 14 dias mora em quem consome o índice; a última regra que casa vence.
+    regras = regras_do_renovate()
+    versao = ["major", "minor", "patch"]
+    (geral, imagens) = [i for i, r in enumerate(regras) if r.get("matchUpdateTypes") == versao]
+    assert geral < imagens
+    assert "matchManagers" not in regras[geral] and "matchFileNames" not in regras[geral]
+    assert (regras[geral]["automerge"], regras[geral]["minimumReleaseAge"]) == (False, "3 days")
+    assert regras[imagens]["minimumReleaseAge"] is None
+    (proprio,) = [r for r in regras if r.get("matchPackageNames") == ["proprio"]]
+    assert proprio["enabled"] is False
+
+
+def test_renovate_versao_fica_fora_do_automerge_em_propria_e_no_hermes():
+    # Própria: o bump de base não muda a versão no índice e chegaria sem quarentena.
+    # hermes: a `licenca` cita o build do FFmpeg da base, que um bump pode trocar.
+    imagens = WORKFLOWS.parent.parent / "images"
+    proprias = {
+        a.parent.name
+        for a in imagens.glob("*/image.yaml")
+        if yaml.safe_load(a.read_text())["upstream"] == "proprio"
+    }
+    positivos, exclusoes = [], set()
+    for padrao in regra_de_automerge("major")["matchFileNames"]:
+        exclusoes.add(padrao) if padrao.startswith("!") else positivos.append(padrao)
+    assert positivos == ["images/**"]
+    assert exclusoes == {f"!images/{nome}/**" for nome in proprias | {"hermes"}}
+
+
+def test_indice_de_releases_entra_no_site_antes_do_upload():
+    steps = ler("relatorio.yml")["jobs"]["relatorio"]["steps"]
+    (relatorio,) = [i for i, p in enumerate(steps) if "scripts/relatorio.py" in p.get("run", "")]
+    ((i, passo),) = [
+        (i, p) for i, p in enumerate(steps) if "scripts/indice.py" in p.get("run", "")
+    ]
+    (upload,) = [
+        i for i, p in enumerate(steps) if p.get("uses", "").startswith("actions/upload-pages-artifact@")
+    ]
+    assert relatorio < i < upload
+    # Sem `if` nem `continue-on-error`: índice ilegível segura o deploy, e o publicado fica.
+    assert "if" not in passo and "continue-on-error" not in passo
+    for argumento in (
+        '--entrada "$RUNNER_TEMP/entrada"',
+        "--url https://gleitoncampos.github.io/homelab-images/renovate",
+        '--saida "$RUNNER_TEMP/site/renovate"',
+    ):
+        assert argumento in passo["run"]
 
 
 def test_concurrency_do_publicar_por_imagem():

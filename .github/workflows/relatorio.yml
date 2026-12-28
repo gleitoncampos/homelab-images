@@ -115,6 +115,12 @@ jobs:
           echo "falhas=${falhas[*]}" >> "$GITHUB_OUTPUT"
 
           python3 scripts/relatorio.py --entrada "$entrada" --saida "$RUNNER_TEMP/site"
+      # O deploy troca o site inteiro: o índice publicado é relido, e as datas vêm dele.
+      - name: Índice de releases para o Renovate
+        run: |
+          python3 scripts/indice.py --entrada "$RUNNER_TEMP/entrada" \
+            --url https://gleitoncampos.github.io/homelab-images/renovate \
+            --saida "$RUNNER_TEMP/site/renovate"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ${{ runner.temp }}/site
