@@ -1,0 +1,19 @@
+upstream: portainer/agent
+tag: 2.39.9
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Portainer Agent sob licença zlib (LICENSE de portainer/agent). Dependências sob as licenças próprias.
+rootless:
+  motivo: >-
+    precisa do socket do Docker e de /var/lib/docker/volumes (diretório root, modo 0701) e grava o
+    certificado autoassinado no próprio diretório de trabalho
+  mitigacao:
+    - "cap_drop: ALL + cap_add CHOWN, DAC_OVERRIDE, FOWNER (navegação de volumes)"
+    - "AGENT_SECRET obrigatório"
+    - "porta 9001 só em overlay interna dedicada, sem publicar no host"
+teste:
+  comando: ["--help"]
+  entrypoint: null
+  saida: 'AGENT_SECRET'
+  tmpfs: ["/tmp"]

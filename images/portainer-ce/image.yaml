@@ -1,0 +1,12 @@
+upstream: portainer/portainer-ce
+tag: 2.39.9
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Portainer CE sob licença zlib (LICENSE de portainer/portainer). Dependências sob as licenças próprias.
+rootless: true
+teste:
+  comando: ["--version"]
+  entrypoint: null
+  saida: '(?m)^\d+\.\d+\.\d+'
+  tmpfs: ["/tmp"]

@@ -1,0 +1,1 @@
+FROM portainer/agent:2.39.9@sha256:b35167daf2dd5d32a5d971e4cee0be35da13d30e48ddb731cad8573b71818ba4
