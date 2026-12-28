@@ -1,0 +1,12 @@
+upstream: registry.k8s.io/pause
+tag: 3.10.1
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  pause Apache-2.0 (LICENSE de kubernetes/kubernetes, build/pause).
+rootless: true
+teste:
+  comando: ["-v"]
+  entrypoint: null
+  saida: 'pause\.c v\d'
+  tmpfs: ["/tmp"]
