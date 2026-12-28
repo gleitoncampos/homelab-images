@@ -23,3 +23,23 @@ target "muse4ai" {
     "ubuntu:24.04"     = "docker-image://ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09"
   }
 }
+
+target "traefik" {
+  context   = "images/traefik"
+  platforms = ["linux/amd64"]
+}
+
+target "portainer-ce" {
+  context   = "images/portainer-ce"
+  platforms = ["linux/amd64"]
+}
+
+target "portainer-agent" {
+  context   = "images/portainer-agent"
+  platforms = ["linux/amd64"]
+}
+
+target "pause" {
+  context   = "images/pause"
+  platforms = ["linux/amd64"]
+}
