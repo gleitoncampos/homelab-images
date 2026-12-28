@@ -60,6 +60,15 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
+      "description": "Versão de terceiro em images/ entra sozinha: a espera mora em quem consome o índice. Imagem própria (upstream: proprio) fica de fora: o bump de base não muda a versão no índice",
+      "matchManagers": ["dockerfile", "custom.regex"],
+      "matchFileNames": ["images/**", "!images/orca/**", "!images/muse4ai/**"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "automerge": true,
+      "platformAutomerge": true,
+      "minimumReleaseAge": null
+    },
+    {
       "description": "Imagem própria não tem tag de upstream para acompanhar",
       "matchPackageNames": ["proprio"],
       "enabled": false
