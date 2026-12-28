@@ -293,6 +293,15 @@ def regras_do_renovate():
     return renovate["packageRules"]
 
 
+def regra_de_automerge(tipo):
+    (regra,) = [
+        r
+        for r in regras_do_renovate()
+        if r.get("automerge") is True and tipo in r["matchUpdateTypes"]
+    ]
+    return regra
+
+
 def test_renovate_automerge_so_em_images():
     com_automerge = [r for r in regras_do_renovate() if r.get("automerge") is True]
     assert [(r["matchManagers"], r["matchUpdateTypes"]) for r in com_automerge] == [
@@ -300,9 +309,13 @@ def test_renovate_automerge_so_em_images():
         (["dockerfile", "custom.regex"], ["major", "minor", "patch"]),
     ]
     for regra in com_automerge:
-        positivos = [p for p in regra["matchFileNames"] if not p.startswith("!")]
-        assert positivos == ["images/**"]
         assert regra["platformAutomerge"] is True
+
+
+def test_renovate_digest_entra_sozinho_so_na_base_do_orca():
+    # Nas imagens de terceiro o FROM é o próprio app: tag repuxada pelo upstream mudaria o
+    # conteúdo sem mudar a versão no índice, e chegaria sem quarentena.
+    assert regra_de_automerge("digest")["matchFileNames"] == ["images/orca/**"]
 
 
 def test_renovate_versao_em_images_sem_espera_e_o_resto_com_3_dias():
@@ -318,21 +331,20 @@ def test_renovate_versao_em_images_sem_espera_e_o_resto_com_3_dias():
     assert proprio["enabled"] is False
 
 
-def test_renovate_versao_de_imagem_propria_fica_fora_do_automerge():
-    # Bump de base em imagem própria não muda a versão no índice: chegaria sem quarentena.
+def test_renovate_versao_fica_fora_do_automerge_em_propria_e_no_hermes():
+    # Própria: o bump de base não muda a versão no índice e chegaria sem quarentena.
+    # hermes: a `licenca` cita o build do FFmpeg da base, que um bump pode trocar.
     imagens = WORKFLOWS.parent.parent / "images"
     proprias = {
         a.parent.name
         for a in imagens.glob("*/image.yaml")
         if yaml.safe_load(a.read_text())["upstream"] == "proprio"
     }
-    (regra,) = [
-        r
-        for r in regras_do_renovate()
-        if r.get("automerge") is True and "major" in r["matchUpdateTypes"]
-    ]
-    exclusoes = {p for p in regra["matchFileNames"] if p.startswith("!")}
-    assert exclusoes == {f"!images/{nome}/**" for nome in proprias}
+    positivos, exclusoes = [], set()
+    for padrao in regra_de_automerge("major")["matchFileNames"]:
+        exclusoes.add(padrao) if padrao.startswith("!") else positivos.append(padrao)
+    assert positivos == ["images/**"]
+    assert exclusoes == {f"!images/{nome}/**" for nome in proprias | {"hermes"}}
 
 
 def test_indice_de_releases_entra_no_site_antes_do_upload():
