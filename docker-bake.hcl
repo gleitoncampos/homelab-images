@@ -43,3 +43,63 @@ target "pause" {
   context   = "images/pause"
   platforms = ["linux/amd64"]
 }
+
+target "prometheus" {
+  context   = "images/prometheus"
+  platforms = ["linux/amd64"]
+}
+
+target "node-exporter" {
+  context   = "images/node-exporter"
+  platforms = ["linux/amd64"]
+}
+
+target "cadvisor" {
+  context   = "images/cadvisor"
+  platforms = ["linux/amd64"]
+}
+
+target "grafana" {
+  context   = "images/grafana"
+  platforms = ["linux/amd64"]
+}
+
+target "pve-exporter" {
+  context   = "images/pve-exporter"
+  platforms = ["linux/amd64"]
+}
+
+target "nut-exporter" {
+  context   = "images/nut-exporter"
+  platforms = ["linux/amd64"]
+}
+
+target "blackbox-exporter" {
+  context   = "images/blackbox-exporter"
+  platforms = ["linux/amd64"]
+}
+
+target "json-exporter" {
+  context   = "images/json-exporter"
+  platforms = ["linux/amd64"]
+}
+
+target "alertmanager" {
+  context   = "images/alertmanager"
+  platforms = ["linux/amd64"]
+}
+
+target "ntfy" {
+  context   = "images/ntfy"
+  platforms = ["linux/amd64"]
+}
+
+target "loki" {
+  context   = "images/loki"
+  platforms = ["linux/amd64"]
+}
+
+target "alloy" {
+  context   = "images/alloy"
+  platforms = ["linux/amd64"]
+}

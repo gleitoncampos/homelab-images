@@ -1,0 +1,1 @@
+FROM grafana/grafana:13.3.4@sha256:f359efbcc4bc453012aebe6266a295538c7554f3a0ce94b483f0035251ea2d59

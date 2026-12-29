@@ -1,0 +1,14 @@
+upstream: binwiederhier/ntfy
+tag: v2.38.4
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  ntfy com licença dupla Apache-2.0 ou GPL-2.0 (README, LICENSE e LICENSE.GPLv2 de binwiederhier/ntfy),
+  com fonte em https://github.com/binwiederhier/ntfy. A base é Alpine: busybox (GPL-2.0) e demais pacotes sob
+  as licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless: true
+teste:
+  comando: ["--help"]
+  entrypoint: null
+  saida: 'ntfy \d+\.\d+\.\d+'
+  tmpfs: ["/tmp"]
