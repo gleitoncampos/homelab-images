@@ -255,6 +255,16 @@ def test_pages_permissoes_minimas():
     assert publicar["if"] == "${{ !cancelled() && github.ref == 'refs/heads/main' }}"
 
 
+def test_rerun_nao_duplica_o_artefato_do_pages():
+    # O artefato da tentativa anterior fica no run: nome fixo deixa o deploy com dois e ele falha.
+    steps = ler("relatorio.yml")["jobs"]["relatorio"]["steps"]
+    (upload,) = [p for p in steps if p.get("uses", "").startswith("actions/upload-pages-artifact@")]
+    (deploy,) = [p for p in steps if p.get("uses", "").startswith("actions/deploy-pages@")]
+    nome = upload.get("with", {}).get("name", "")
+    assert "${{ github.run_attempt }}" in nome
+    assert deploy.get("with", {}).get("artifact_name") == nome
+
+
 def test_rescan_e_relatorio_logam_no_ghcr():
     for nome, id_job in (("rescan.yml", "rescan"), ("relatorio.yml", "relatorio")):
         job = ler(nome)["jobs"][id_job]
