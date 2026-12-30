@@ -9,7 +9,7 @@ licenca: >-
   licenças próprias, com fonte em https://sources.debian.org
 rootless: true
 teste:
-  comando: ["python", "-c", "import os; os.environ['SECRET_KEY'] = 'smoke-' * 12; import app.main, app.worker, mcp_server.main, plugin_runner.main, plugin_runner.egress; print('securo: imports ok')"]
+  comando: ["python", "-c", "import os; os.environ['SECRET_KEY'] = 'smoke-' * 12; import app.main, app.worker, mcp_server.main, plugin_runner.main, plugin_runner.egress; p = os.path.expanduser('~/.smoke'); open(p, 'w').close(); os.remove(p); print('securo: imports ok')"]
   entrypoint: null
   saida: 'securo: imports ok'
   tmpfs: ["/tmp"]
