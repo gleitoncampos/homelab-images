@@ -1,0 +1,3 @@
+# Histórico do upstream: `apk add --no-network --virtual .redis-rundeps`, que não baixa índice nem deixa
+# cache; os `apk add` com rede usam --no-cache.
+DKL-DI-0004

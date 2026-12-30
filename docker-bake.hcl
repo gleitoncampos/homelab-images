@@ -103,3 +103,23 @@ target "alloy" {
   context   = "images/alloy"
   platforms = ["linux/amd64"]
 }
+
+target "redis" {
+  context   = "images/redis"
+  platforms = ["linux/amd64"]
+}
+
+target "pgvector" {
+  context   = "images/pgvector"
+  platforms = ["linux/amd64"]
+}
+
+target "securo-backend" {
+  context   = "images/securo-backend"
+  platforms = ["linux/amd64"]
+}
+
+target "securo-frontend" {
+  context   = "images/securo-frontend"
+  platforms = ["linux/amd64"]
+}

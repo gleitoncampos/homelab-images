@@ -184,11 +184,18 @@ smoke: imagem
 
 # Nome de arquivo que o CIS-DI-0010 toma por credencial: módulo settings.py das libs do Hermes.
 DOCKLE_ACEITA_hermes := settings.py
+# app/api/settings.py do Securo, mesmo falso positivo.
+DOCKLE_ACEITA_securo-backend := settings.py
+# ENV que o CIS-DI-0010 toma por credencial: `key=` é a impressão da chave GPG pública do apt do Postgres.
+DOCKLE_CHAVE_pgvector := key
+# `KEY_SHA512=` é o checksum publicado da chave de assinatura dos pacotes do nginx.
+DOCKLE_CHAVE_securo-frontend := KEY_SHA512
 
 # O Dockle lê o .dockleignore do diretório de trabalho.
 dockle: imagem
 	$(COM_DOCKER) -v $(CURDIR)/images/$(IMG):/work:ro -w /work $(DOCKLE_IMAGE) \
-		--exit-code 1 --exit-level warn $(addprefix --accept-file ,$(DOCKLE_ACEITA_$(IMG))) $(PATCHED)
+		--exit-code 1 --exit-level warn $(addprefix --accept-file ,$(DOCKLE_ACEITA_$(IMG))) \
+		$(addprefix --accept-key ,$(DOCKLE_CHAVE_$(IMG))) $(PATCHED)
 
 # O actions/attest recusa SBOM a partir de 16 MiB: vai só a lista de pacotes, sem a de arquivos nem
 # a relação de posse arquivo-pacote (que traz os arquivos de volta),

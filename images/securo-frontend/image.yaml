@@ -1,0 +1,15 @@
+upstream: ghcr.io/securo-finance/securo-frontend
+tag: 0.27.0
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Securo AGPL-3.0 (LICENSE de securo-finance/securo), redistribuído sem modificação do código, com
+  fonte em https://github.com/securo-finance/securo na tag v0.27.0 e seguintes. nginx BSD-2-Clause.
+  A base é Alpine: busybox (GPL-2.0) e demais pacotes sob
+  as licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless: true
+teste:
+  comando: ["sh", "-c", "export BACKEND_URL=http://127.0.0.1:8000; /docker-entrypoint.sh nginx && sleep 2 && wget -S -O /dev/null http://127.0.0.1:8080/ 2>&1"]
+  entrypoint: null
+  saida: 'HTTP/1\.1 200'
+  tmpfs: ["/tmp", "/etc/nginx/conf.d:uid=101,gid=101"]
