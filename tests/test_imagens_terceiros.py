@@ -30,6 +30,7 @@ TERCEIROS = [
     "securo-frontend",
     "redis",
     "pgvector",
+    "metube",
 ]
 
 
