@@ -123,3 +123,8 @@ target "securo-frontend" {
   context   = "images/securo-frontend"
   platforms = ["linux/amd64"]
 }
+
+target "metube" {
+  context   = "images/metube"
+  platforms = ["linux/amd64"]
+}
