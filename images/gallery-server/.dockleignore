@@ -1,0 +1,3 @@
+# Lido do histórico da camada que o Copacetic acrescenta (apt-get install ... && apt-get clean);
+# /var/lib/apt/lists não existe na imagem final.
+DKL-DI-0005

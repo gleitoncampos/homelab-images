@@ -186,10 +186,19 @@ smoke: imagem
 DOCKLE_ACEITA_hermes := settings.py
 # app/api/settings.py do Securo, mesmo falso positivo.
 DOCKLE_ACEITA_securo-backend := settings.py
+# settings.py de libs Python e do próprio paperless (documents/settings.py), mesmo falso positivo.
+DOCKLE_ACEITA_paperless-ngx := settings.py
 # ENV que o CIS-DI-0010 toma por credencial: `key=` é a impressão da chave GPG pública do apt do Postgres.
 DOCKLE_CHAVE_pgvector := key
 # `KEY_SHA512=` é o checksum publicado da chave de assinatura dos pacotes do nginx.
 DOCKLE_CHAVE_securo-frontend := KEY_SHA512
+# Mesma impressão da chave GPG do apt do Postgres que a do pgvector (as duas bases são a oficial).
+DOCKLE_CHAVE_postgres := key
+DOCKLE_CHAVE_postgres-vectorchord := key
+# `VALKEY_VERSION=` é a versão do Valkey; o CIS-DI-0010 casa o KEY do nome.
+DOCKLE_CHAVE_valkey := VALKEY_VERSION
+# `PAPERLESS_SECRET_KEY=build-time-dummy` do collectstatic no build do upstream; não fica no ENV da imagem.
+DOCKLE_CHAVE_paperless-ngx := PAPERLESS_SECRET_KEY
 
 # O Dockle lê o .dockleignore do diretório de trabalho.
 dockle: imagem

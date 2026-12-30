@@ -128,3 +128,33 @@ target "metube" {
   context   = "images/metube"
   platforms = ["linux/amd64"]
 }
+
+target "paperless-ngx" {
+  context   = "images/paperless-ngx"
+  platforms = ["linux/amd64"]
+}
+
+target "postgres" {
+  context   = "images/postgres"
+  platforms = ["linux/amd64"]
+}
+
+target "valkey" {
+  context   = "images/valkey"
+  platforms = ["linux/amd64"]
+}
+
+target "gallery-server" {
+  context   = "images/gallery-server"
+  platforms = ["linux/amd64"]
+}
+
+target "gallery-ml" {
+  context   = "images/gallery-ml"
+  platforms = ["linux/amd64"]
+}
+
+target "postgres-vectorchord" {
+  context   = "images/postgres-vectorchord"
+  platforms = ["linux/amd64"]
+}
