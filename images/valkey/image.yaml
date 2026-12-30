@@ -1,0 +1,14 @@
+upstream: valkey/valkey
+tag: 9.2.2-alpine
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Valkey BSD-3-Clause (COPYING de valkey-io/valkey), redistribuído sem modificação do código, com
+  fonte em https://github.com/valkey-io/valkey na tag 9.2.2. A base é Alpine: busybox (GPL-2.0) e
+  demais pacotes sob as licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless: true
+teste:
+  comando: ["sh", "-c", "docker-entrypoint.sh valkey-server --daemonize yes --dir /tmp && sleep 2 && valkey-cli ping"]
+  entrypoint: null
+  saida: '(?m)^PONG$'
+  tmpfs: ["/tmp"]

@@ -1,0 +1,17 @@
+upstream: ghcr.io/immich-app/postgres
+tag: 19-vectorchord1.5.0
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  PostgreSQL sob PostgreSQL License (https://www.postgresql.org/about/licence/) com a extensão
+  VectorChord, licença dupla AGPL-3.0 ou Elastic License 2.0 (LICENSE de tensorchord/VectorChord,
+  fonte em https://github.com/tensorchord/VectorChord), e pgvector sob PostgreSQL License.
+  Redistribuído sem modificação do código; build da imagem em https://github.com/immich-app/base-images.
+  A base é a imagem oficial postgres sobre Debian: gosu (Apache-2.0) e pacotes do SO (GPL e outras)
+  sob as licenças próprias, com fonte em https://sources.debian.org
+rootless: true
+teste:
+  comando: ["sh", "-c", "PGDATA=/tmp/pg POSTGRES_PASSWORD=smoke immich-docker-entrypoint.sh postgres -c shared_preload_libraries=vchord >/tmp/log 2>&1 & i=0; until grep -q 'init process complete' /tmp/log && pg_isready -h 127.0.0.1; do i=$((i+1)); [ $i -lt 60 ] || { cat /tmp/log; exit 1; }; sleep 1; done; psql -h /var/run/postgresql -U postgres -c 'CREATE EXTENSION vchord CASCADE' -tAc \"SELECT 'vchord ' || extversion FROM pg_extension WHERE extname='vchord'\""]
+  entrypoint: null
+  saida: 'vchord \d+\.\d+\.\d+'
+  tmpfs: ["/tmp", "/var/run/postgresql", "/etc/postgresql"]

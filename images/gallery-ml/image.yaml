@@ -1,0 +1,17 @@
+upstream: ghcr.io/open-noodle/gallery-ml
+tag: v6.0.1
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Noodle Gallery AGPL-3.0 (LICENSE de open-noodle/gallery, fork do Immich, AGPL-3.0, de
+  immich-app/immich), redistribuído sem modificação do código, com fonte em
+  https://github.com/open-noodle/gallery na tag v6.0.1 e seguintes (diretório machine-learning).
+  Traz o ONNX Runtime (MIT) e dependências Python sob as licenças próprias; os modelos são baixados
+  em runtime para o cache, não vêm na imagem. A base é Debian (python slim): pacotes do SO (GPL e
+  outras) sob as licenças próprias, com fonte em https://sources.debian.org
+rootless: true
+teste:
+  comando: ["-c", "import immich_ml.main, onnxruntime; print('gallery-ml: onnxruntime', onnxruntime.__version__)"]
+  entrypoint: python
+  saida: 'gallery-ml: onnxruntime \d+\.\d+'
+  tmpfs: ["/tmp"]

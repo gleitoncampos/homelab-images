@@ -31,6 +31,12 @@ TERCEIROS = [
     "redis",
     "pgvector",
     "metube",
+    "paperless-ngx",
+    "postgres",
+    "valkey",
+    "gallery-server",
+    "gallery-ml",
+    "postgres-vectorchord",
 ]
 
 
