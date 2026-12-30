@@ -26,6 +26,10 @@ TERCEIROS = [
     "ntfy",
     "loki",
     "alloy",
+    "securo-backend",
+    "securo-frontend",
+    "redis",
+    "pgvector",
 ]
 
 

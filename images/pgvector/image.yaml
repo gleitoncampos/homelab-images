@@ -1,0 +1,15 @@
+upstream: pgvector/pgvector
+tag: 0.8.7-pg16-bookworm
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  pgvector e PostgreSQL sob PostgreSQL License (LICENSE de pgvector/pgvector na tag v0.8.7 e
+  https://www.postgresql.org/about/licence/). A base é a imagem oficial postgres sobre Debian: gosu
+  (Apache-2.0) e pacotes do SO (GPL e outras) sob as licenças próprias, com fonte em
+  https://sources.debian.org
+rootless: true
+teste:
+  comando: ["sh", "-c", "PGDATA=/tmp/pg POSTGRES_PASSWORD=smoke docker-entrypoint.sh postgres >/tmp/log 2>&1 & i=0; until grep -q 'init process complete' /tmp/log && pg_isready -h 127.0.0.1; do i=$((i+1)); [ $i -lt 60 ] || { cat /tmp/log; exit 1; }; sleep 1; done; psql -h /var/run/postgresql -U postgres -c 'CREATE EXTENSION vector' -c \"SELECT 'vector ' || extversion FROM pg_extension WHERE extname='vector'\""]
+  entrypoint: null
+  saida: 'vector 0\.\d+\.\d+'
+  tmpfs: ["/tmp", "/var/run/postgresql"]
