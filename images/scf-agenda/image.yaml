@@ -1,0 +1,19 @@
+upstream: proprio
+tag: 1.0.0
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Debian 13 e pacotes Docker CE sob as licenças próprias. A imagem não contém o
+  @anthropic-ai/claude-code: ele é instalado no primeiro acesso, no HOME do usuário, pelo
+  scf-primeiro-acesso, e o /usr/bin/claude é só um wrapper que chama essa instalação.
+rootless:
+  motivo: "template de CT LXC de sistema: systemd como PID 1 sobe dockerd e cron"
+  mitigacao:
+    - "roda só como CT LXC sem privilégio: o root do CT é um uid alto e sem poder no nó"
+    - "a agenda roda como o usuário scf (uid 1000), pelo crontab dele"
+    - "nenhum segredo nem login na imagem: credenciais nascem no volume do HOME"
+teste:
+  comando: ["-c", "python3 --version && git --version && docker --version && docker compose version && command -v cron flock npm ssh sqlite3 scf-primeiro-acesso && claude; test $? = 127"]
+  entrypoint: /bin/bash
+  saida: "Docker Compose version"
+  tmpfs: ["/tmp"]

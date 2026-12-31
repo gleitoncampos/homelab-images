@@ -62,7 +62,7 @@
     {
       "description": "Versão de terceiro em images/ entra sozinha: a espera mora em quem consome o índice. Ficam de fora a imagem própria (upstream: proprio), cujo bump de base não muda a versão no índice, e o hermes, cuja licença cita o build do FFmpeg da base",
       "matchManagers": ["dockerfile", "custom.regex"],
-      "matchFileNames": ["images/**", "!images/hermes/**", "!images/orca/**", "!images/muse4ai/**"],
+      "matchFileNames": ["images/**", "!images/hermes/**", "!images/orca/**", "!images/muse4ai/**", "!images/scf-agenda/**"],
       "matchUpdateTypes": ["major", "minor", "patch"],
       "automerge": true,
       "platformAutomerge": true,

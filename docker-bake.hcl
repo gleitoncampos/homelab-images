@@ -7,6 +7,11 @@ target "orca" {
   platforms = ["linux/amd64"]
 }
 
+target "scf-agenda" {
+  context   = "images/scf-agenda"
+  platforms = ["linux/amd64"]
+}
+
 target "hermes" {
   context   = "images/hermes"
   platforms = ["linux/amd64"]
