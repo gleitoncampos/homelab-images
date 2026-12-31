@@ -1,0 +1,7 @@
+#!/bin/sh
+# O claude-code mora no HOME de quem chama (instalado pelo scf-primeiro-acesso), não na imagem.
+[ -x "$HOME/.local/bin/claude" ] || {
+  echo "claude: não instalado em $HOME/.local/bin; rode scf-primeiro-acesso" >&2
+  exit 127
+}
+exec "$HOME/.local/bin/claude" "$@"
