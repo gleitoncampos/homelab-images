@@ -1,16 +1,17 @@
-upstream: ghcr.io/home-operations/lidarr
-tag: 4.0.0.5292
+upstream: proprio
+tag: 3.1.6.5079
 contexto_git: null
 visibilidade: publico
 licenca: >-
-  Lidarr GPL-3.0 (LICENSE de Lidarr/Lidarr), redistribuído sem modificação do código, com fonte em
-  https://github.com/Lidarr/Lidarr. Imagem montada por home-operations/containers (Apache-2.0), com
-  catatonit (GPL-2.0-or-later, fonte em
-  https://github.com/openSUSE/catatonit). Traz o .NET (MIT). A base é Alpine: busybox (GPL-2.0) e demais pacotes sob as
+  Lidarr GPL-3.0 (LICENSE de Lidarr/Lidarr), redistribuído sem modificação do código, a partir do
+  binário da release v3.1.6.5079, com fonte em https://github.com/Lidarr/Lidarr. Traz o .NET (MIT) e
+  catatonit (GPL-2.0-or-later, fonte em https://github.com/openSUSE/catatonit). Traz ffmpeg (GPL/LGPL)
+  e chromaprint (LGPL-2.1) do Alpine. A base é Alpine: busybox (GPL-2.0) e demais pacotes sob as
   licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
 rootless: true
 teste:
-  comando: ["-c", "cat /app/package_info"]
+  # Sobe o app com dados em /tmp e espera o /ping: exercita o .NET e as libs nativas.
+  comando: ["-c", "/app/bin/Lidarr --nobrowser --data=/tmp/c >/tmp/log 2>&1 & for i in $(seq 90); do sleep 1; wget -qO- http://127.0.0.1:8686/ping && exit 0; done; tail -20 /tmp/log; exit 1"]
   entrypoint: sh
-  saida: 'PackageVersion=\d+\.\d+\.\d+\.\d+'
+  saida: '"status": ?"OK"'
   tmpfs: ["/tmp"]

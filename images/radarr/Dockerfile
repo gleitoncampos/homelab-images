@@ -1,1 +1,27 @@
-FROM ghcr.io/home-operations/radarr:7.2.0.11156@sha256:fdb20f9fc00c36a098ba237c1d21e296e1234c8754ce07d828be164d19040b45
+# Radarr estável (canal master), montado a partir do tarball da release, no molde de
+# home-operations/containers: a imagem deles segue o canal develop (pre-release). Versão nova é
+# trocada à mão aqui (tag do image.yaml, URL e sha256 do asset na release do GitHub).
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+
+ENV DOTNET_EnableDiagnostics=0 \
+    PGGSSENCMODE=disable \
+    RADARR__UPDATE__BRANCH=master
+
+ADD --checksum=sha256:6d23340b64319ed37b330db478c232148c6496c5742459daef09b36eb4e3f07f \
+    https://github.com/Radarr/Radarr/releases/download/v7.1.2.11103/Radarr.master.7.1.2.11103.linux-musl-core-x64.tar.gz /tmp/app.tar.gz
+
+# hadolint ignore=DL3018
+RUN apk add --no-cache ca-certificates catatonit icu-libs krb5-libs libintl tzdata \
+    && mkdir -p /app/bin /config \
+    && tar xzf /tmp/app.tar.gz -C /app/bin --strip-components=1 \
+    && rm -rf /tmp/app.tar.gz /app/bin/Radarr.Update \
+    # UpdateMethod=docker desliga o atualizador interno: versão muda só na imagem.
+    && printf 'UpdateMethod=docker\nBranch=master\nPackageVersion=7.1.2.11103\nPackageAuthor=[gleitoncampos](https://github.com/gleitoncampos/homelab-images)\n' > /app/package_info \
+    && chown 1000:1000 /config
+
+USER 1000:1000
+WORKDIR /config
+VOLUME ["/config"]
+EXPOSE 7878
+
+ENTRYPOINT ["/usr/bin/catatonit", "--", "/app/bin/Radarr", "--nobrowser", "--data=/config"]
