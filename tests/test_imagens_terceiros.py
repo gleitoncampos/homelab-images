@@ -48,8 +48,6 @@ TERCEIROS = [
     "recyclarr",
     "gluetun",
     "navidrome",
-    "tdarr",
-    "tdarr-node",
 ]
 
 

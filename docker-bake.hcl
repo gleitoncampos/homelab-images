@@ -233,13 +233,3 @@ target "navidrome" {
   context   = "images/navidrome"
   platforms = ["linux/amd64"]
 }
-
-target "tdarr" {
-  context   = "images/tdarr"
-  platforms = ["linux/amd64"]
-}
-
-target "tdarr-node" {
-  context   = "images/tdarr-node"
-  platforms = ["linux/amd64"]
-}
