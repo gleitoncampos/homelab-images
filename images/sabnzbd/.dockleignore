@@ -1,4 +1,4 @@
-# Histórico da base python: `apk add --no-network --virtual .python-rundeps`, sem --no-cache.
-# A imagem upstream traz ~3 MB de APKINDEX em /var/cache/apk (medido em 31/12); apagar numa camada
-# nossa não reduz a imagem.
+# Linha acusada, da base python: `apk add --no-network --virtual .python-rundeps`, sem --no-cache; os
+# `apk add` com rede usam --no-cache. À parte, a imagem upstream (medida sem copa, em 31/12) traz ~3 MB
+# de APKINDEX em /var/cache/apk, de outra camada; apagar numa camada nossa não reduz a imagem.
 DKL-DI-0004

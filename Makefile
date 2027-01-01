@@ -190,7 +190,7 @@ DOCKLE_ACEITA_securo-backend := settings.py
 DOCKLE_ACEITA_paperless-ngx := settings.py
 # settings.py do bazarr (api/system) e da plexapi que ele embute, mesmo falso positivo.
 DOCKLE_ACEITA_bazarr := settings.py
-# settings.py de libs Python do venv do byparr (dateparser, htmldate, trafilatura), mesmo falso positivo.
+# settings.py de libs Python do venv do byparr (courlan, dateparser, htmldate, trafilatura), mesmo falso positivo.
 DOCKLE_ACEITA_byparr := settings.py
 # ENV que o CIS-DI-0010 toma por credencial: `key=` é a impressão da chave GPG pública do apt do Postgres.
 DOCKLE_CHAVE_pgvector := key
@@ -199,7 +199,7 @@ DOCKLE_CHAVE_securo-frontend := KEY_SHA512
 # Mesma impressão da chave GPG do apt do Postgres que a do pgvector (as duas bases são a oficial).
 DOCKLE_CHAVE_postgres := key
 # ENV *_SECRETFILE do gluetun: valor é o caminho do arquivo de segredo (/run/secrets/...), não credencial.
-# O dockle acusa uma chave por camada, então todas entram.
+# O dockle acusa só a primeira chave suspeita por linha de histórico, então todas entram.
 DOCKLE_CHAVE_gluetun := OPENVPN_USER_SECRETFILE OPENVPN_PASSWORD_SECRETFILE WIREGUARD_CONF_SECRETFILE \
 	WIREGUARD_PRIVATE_KEY_SECRETFILE WIREGUARD_PRESHARED_KEY_SECRETFILE WIREGUARD_ADDRESSES_SECRETFILE \
 	OPENVPN_CLIENTCRT_SECRETFILE OPENVPN_CLIENTKEY_SECRETFILE OPENVPN_ENCRYPTED_KEY_SECRETFILE \
