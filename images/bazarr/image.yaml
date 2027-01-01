@@ -1,0 +1,16 @@
+upstream: ghcr.io/home-operations/bazarr
+tag: 1.6.3
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Bazarr GPL-3.0 (LICENSE de morpheus65535/bazarr), redistribuído sem modificação do código, com fonte
+  em https://github.com/morpheus65535/bazarr. Imagem montada por home-operations/containers
+  (Apache-2.0), com catatonit (ISC). Traz Python e dependências sob as licenças próprias. A base é
+  Alpine: busybox (GPL-2.0) e demais pacotes sob as licenças próprias, com fonte em
+  https://gitlab.alpinelinux.org/alpine/aports
+rootless: true
+teste:
+  comando: ["-c", "test -f /app/bin/bazarr.py && echo bazarr $BAZARR_VERSION"]
+  entrypoint: sh
+  saida: 'bazarr v\d+\.\d+\.\d+'
+  tmpfs: ["/tmp"]

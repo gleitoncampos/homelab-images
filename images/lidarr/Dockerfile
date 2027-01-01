@@ -1,0 +1,1 @@
+FROM ghcr.io/home-operations/lidarr:4.0.0.5292@sha256:84dfd8cd27ea4b0358be81f415893cd9da9728a4f416e08da93721f54240aafb

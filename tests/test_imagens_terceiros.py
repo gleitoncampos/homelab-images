@@ -37,6 +37,22 @@ TERCEIROS = [
     "gallery-server",
     "gallery-ml",
     "postgres-vectorchord",
+    "sonarr",
+    "radarr",
+    "prowlarr",
+    "lidarr",
+    "bazarr",
+    "qbittorrent",
+    "sabnzbd",
+    "jellyfin",
+    "seerr",
+    "byparr",
+    "cleanuparr",
+    "recyclarr",
+    "gluetun",
+    "navidrome",
+    "tdarr",
+    "tdarr-node",
 ]
 
 

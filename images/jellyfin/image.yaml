@@ -1,0 +1,16 @@
+upstream: jellyfin/jellyfin
+tag: "12.4"
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Jellyfin GPL-2.0 (LICENSE de jellyfin/jellyfin), redistribuído sem modificação do código, com fonte
+  em https://github.com/jellyfin/jellyfin. Traz jellyfin-web (GPL-2.0), jellyfin-ffmpeg (GPL-3.0,
+  fonte em https://github.com/jellyfin/jellyfin-ffmpeg) e o .NET (MIT). A base é Debian: pacotes do SO
+  (GPL e outras) sob as licenças próprias, com fonte em https://sources.debian.org
+rootless: true
+teste:
+  # --version e --help saem com 1 mesmo no upstream como root: quem decide é o grep (a versão sai no stderr).
+  comando: ["-c", "/jellyfin/jellyfin --version 2>&1 | grep Jellyfin.Server && /usr/lib/jellyfin-ffmpeg/ffmpeg -version | head -1"]
+  entrypoint: sh
+  saida: 'Jellyfin\.Server \d+\.\d+\.\d+[\s\S]*ffmpeg version \d'
+  tmpfs: ["/tmp"]

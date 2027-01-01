@@ -1,0 +1,15 @@
+upstream: ghcr.io/home-operations/lidarr
+tag: 4.0.0.5292
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Lidarr GPL-3.0 (LICENSE de Lidarr/Lidarr), redistribuído sem modificação do código, com fonte em
+  https://github.com/Lidarr/Lidarr. Imagem montada por home-operations/containers (Apache-2.0), com
+  catatonit (ISC). Traz o .NET (MIT). A base é Alpine: busybox (GPL-2.0) e demais pacotes sob as
+  licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless: true
+teste:
+  comando: ["-c", "cat /app/package_info"]
+  entrypoint: sh
+  saida: 'PackageVersion=\d+\.\d+\.\d+\.\d+'
+  tmpfs: ["/tmp"]

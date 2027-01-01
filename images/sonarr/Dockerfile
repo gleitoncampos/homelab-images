@@ -1,0 +1,1 @@
+FROM ghcr.io/home-operations/sonarr:5.0.0.3250@sha256:9a52797ff6fab7948b1b36bb11873d118b48484100d7f8e512f71db742965fcf

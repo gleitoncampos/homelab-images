@@ -1,0 +1,15 @@
+upstream: ghcr.io/cleanuparr/cleanuparr
+tag: 2.11.5
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Cleanuparr GPL-3.0 (LICENSE de Cleanuparr/Cleanuparr), redistribuído sem modificação do código, com
+  fonte em https://github.com/Cleanuparr/Cleanuparr. Traz o .NET (MIT) e dependências sob as licenças
+  próprias. A base é Ubuntu: pacotes do SO (GPL e outras) sob as licenças próprias, com fonte em
+  https://launchpad.net/ubuntu
+rootless: true
+teste:
+  comando: ["sh", "-c", "test -x /app/Cleanuparr && echo cleanuparr uid $(id -u)"]
+  entrypoint: null
+  saida: 'cleanuparr uid 1000'
+  tmpfs: ["/tmp", "/config"]

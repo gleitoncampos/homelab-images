@@ -1,0 +1,21 @@
+upstream: qmcgaw/gluetun
+tag: v3.41.4
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Gluetun MIT (LICENSE de qdm12/gluetun), com fonte em https://github.com/qdm12/gluetun. Traz OpenVPN
+  (GPL-2.0) e wireguard-tools (GPL-2.0). A base é Alpine: busybox (GPL-2.0) e demais pacotes sob as
+  licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless:
+  motivo: >-
+    cliente de VPN: cria a interface tun/WireGuard, mexe em rota e monta o firewall (iptables) do
+    namespace que o qBittorrent compartilha
+  mitigacao:
+    - "cap_drop: ALL + cap_add só NET_ADMIN; device /dev/net/tun"
+    - "kill switch do próprio Gluetun: sem túnel, o qBittorrent fica sem rede"
+    - "portas só na tailnet (D4); controle HTTP (8000) sem publicar"
+teste:
+  comando: ["format-servers", "-h"]
+  entrypoint: null
+  saida: 'Format Protonvpn servers'
+  tmpfs: ["/tmp"]

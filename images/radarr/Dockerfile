@@ -1,0 +1,1 @@
+FROM ghcr.io/home-operations/radarr:7.2.0.11156@sha256:fdb20f9fc00c36a098ba237c1d21e296e1234c8754ce07d828be164d19040b45

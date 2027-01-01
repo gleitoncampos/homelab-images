@@ -163,3 +163,83 @@ target "postgres-vectorchord" {
   context   = "images/postgres-vectorchord"
   platforms = ["linux/amd64"]
 }
+
+target "sonarr" {
+  context   = "images/sonarr"
+  platforms = ["linux/amd64"]
+}
+
+target "radarr" {
+  context   = "images/radarr"
+  platforms = ["linux/amd64"]
+}
+
+target "prowlarr" {
+  context   = "images/prowlarr"
+  platforms = ["linux/amd64"]
+}
+
+target "lidarr" {
+  context   = "images/lidarr"
+  platforms = ["linux/amd64"]
+}
+
+target "bazarr" {
+  context   = "images/bazarr"
+  platforms = ["linux/amd64"]
+}
+
+target "qbittorrent" {
+  context   = "images/qbittorrent"
+  platforms = ["linux/amd64"]
+}
+
+target "sabnzbd" {
+  context   = "images/sabnzbd"
+  platforms = ["linux/amd64"]
+}
+
+target "jellyfin" {
+  context   = "images/jellyfin"
+  platforms = ["linux/amd64"]
+}
+
+target "seerr" {
+  context   = "images/seerr"
+  platforms = ["linux/amd64"]
+}
+
+target "byparr" {
+  context   = "images/byparr"
+  platforms = ["linux/amd64"]
+}
+
+target "cleanuparr" {
+  context   = "images/cleanuparr"
+  platforms = ["linux/amd64"]
+}
+
+target "recyclarr" {
+  context   = "images/recyclarr"
+  platforms = ["linux/amd64"]
+}
+
+target "gluetun" {
+  context   = "images/gluetun"
+  platforms = ["linux/amd64"]
+}
+
+target "navidrome" {
+  context   = "images/navidrome"
+  platforms = ["linux/amd64"]
+}
+
+target "tdarr" {
+  context   = "images/tdarr"
+  platforms = ["linux/amd64"]
+}
+
+target "tdarr-node" {
+  context   = "images/tdarr-node"
+  platforms = ["linux/amd64"]
+}
