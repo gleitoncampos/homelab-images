@@ -5,7 +5,8 @@ visibilidade: publico
 licenca: >-
   qBittorrent GPL-2.0-or-later com exceção OpenSSL (COPYING) (LICENSE de qbittorrent/qBittorrent),
   redistribuído sem modificação do código, com fonte em https://github.com/qbittorrent/qBittorrent.
-  Imagem montada por home-operations/containers (Apache-2.0), com catatonit (ISC). Traz Qt e
+  Imagem montada por home-operations/containers (Apache-2.0), com catatonit (GPL-2.0-or-later, fonte em
+  https://github.com/openSUSE/catatonit). Traz Qt e
   libtorrent-rasterbar (BSD-3-Clause). A base é Alpine: busybox (GPL-2.0) e demais pacotes sob as
   licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
 rootless: true

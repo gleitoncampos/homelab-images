@@ -9,7 +9,8 @@ licenca: >-
   https://launchpad.net/ubuntu
 rootless: true
 teste:
-  comando: ["sh", "-c", "test -x /app/Cleanuparr && echo cleanuparr uid $(id -u)"]
+  # Passa pelo entrypoint no modo não-root (exige /config gravável) e espera o health do app.
+  comando: ["sh", "-c", "/app/Cleanuparr >/tmp/log 2>&1 & for i in $(seq 40); do sleep 1; curl -fsS http://127.0.0.1:11011/health && exit 0; done; tail -20 /tmp/log; exit 1"]
   entrypoint: null
-  saida: 'cleanuparr uid 1000'
+  saida: 'healthy'
   tmpfs: ["/tmp", "/config"]

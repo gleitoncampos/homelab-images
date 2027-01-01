@@ -5,7 +5,8 @@ visibilidade: publico
 licenca: >-
   Lidarr GPL-3.0 (LICENSE de Lidarr/Lidarr), redistribuído sem modificação do código, com fonte em
   https://github.com/Lidarr/Lidarr. Imagem montada por home-operations/containers (Apache-2.0), com
-  catatonit (ISC). Traz o .NET (MIT). A base é Alpine: busybox (GPL-2.0) e demais pacotes sob as
+  catatonit (GPL-2.0-or-later, fonte em
+  https://github.com/openSUSE/catatonit). Traz o .NET (MIT). A base é Alpine: busybox (GPL-2.0) e demais pacotes sob as
   licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
 rootless: true
 teste:

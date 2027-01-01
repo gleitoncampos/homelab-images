@@ -5,12 +5,14 @@ visibilidade: publico
 licenca: >-
   Bazarr GPL-3.0 (LICENSE de morpheus65535/bazarr), redistribuído sem modificação do código, com fonte
   em https://github.com/morpheus65535/bazarr. Imagem montada por home-operations/containers
-  (Apache-2.0), com catatonit (ISC). Traz Python e dependências sob as licenças próprias. A base é
+  (Apache-2.0), com catatonit (GPL-2.0-or-later, fonte em
+  https://github.com/openSUSE/catatonit). Traz Python e dependências sob as licenças próprias. A base é
   Alpine: busybox (GPL-2.0) e demais pacotes sob as licenças próprias, com fonte em
   https://gitlab.alpinelinux.org/alpine/aports
 rootless: true
 teste:
-  comando: ["-c", "test -f /app/bin/bazarr.py && echo bazarr $BAZARR_VERSION"]
+  # Sobe o app com config em /tmp e espera o ping da API: exercita as dependências nativas.
+  comando: ["-c", "python3 /app/bin/bazarr.py -c /tmp/c --no-update >/tmp/log 2>&1 & for i in $(seq 60); do sleep 1; wget -qO- http://127.0.0.1:6767/api/system/ping && exit 0; done; tail -20 /tmp/log; exit 1"]
   entrypoint: sh
-  saida: 'bazarr v\d+\.\d+\.\d+'
+  saida: '"status": "OK"'
   tmpfs: ["/tmp"]
