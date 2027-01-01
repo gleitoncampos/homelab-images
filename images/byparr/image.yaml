@@ -1,0 +1,15 @@
+upstream: ghcr.io/thephaseless/byparr
+tag: 3.1.1
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Byparr GPL-3.0 (LICENSE de ThePhaseless/Byparr), com fonte em
+  https://github.com/ThePhaseless/Byparr. Traz Python, Chromium (BSD-3-Clause e outras) e dependências
+  sob as licenças próprias. A base é Ubuntu: pacotes do SO (GPL e outras) sob as licenças próprias,
+  com fonte em https://launchpad.net/ubuntu
+rootless: true
+teste:
+  comando: ["-c", "test -f /app/main.py && echo byparr $VERSION && /app/.venv/bin/python --version"]
+  entrypoint: sh
+  saida: 'byparr v\d+\.\d+\.\d+[\s\S]*Python 3\.'
+  tmpfs: ["/tmp"]

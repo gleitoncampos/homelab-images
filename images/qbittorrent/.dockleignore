@@ -1,0 +1,3 @@
+# Histórico da base python: `apk add --no-network --virtual .python-rundeps`, que não baixa índice
+# nem deixa cache; o `apk add` com rede usa --no-cache.
+DKL-DI-0004
