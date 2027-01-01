@@ -1,0 +1,14 @@
+upstream: kalaksi/tinyproxy
+tag: "1.7"
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Imagem kalaksi/docker-tinyproxy sob MIT (LICENSE de kalaksi/docker-tinyproxy). Tinyproxy sob GPL-2.0,
+  fonte em https://github.com/tinyproxy/tinyproxy; base Alpine com busybox (GPL-2.0) e demais pacotes sob
+  as licenças próprias, fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless: true
+teste:
+  comando: ["/usr/bin/tinyproxy", "-v"]
+  entrypoint: null
+  saida: 'tinyproxy \d+\.\d+'
+  tmpfs: ["/tmp"]

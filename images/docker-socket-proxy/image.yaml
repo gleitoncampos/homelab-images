@@ -1,0 +1,22 @@
+upstream: tecnativa/docker-socket-proxy
+tag: v0.5.0
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  docker-socket-proxy sob Apache-2.0 (LICENSE de Tecnativa/docker-socket-proxy). HAProxy sob GPL-2.0 com
+  exceções, fonte em https://www.haproxy.org; base Alpine com busybox (GPL-2.0) e demais pacotes sob as
+  licenças próprias, fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless:
+  motivo: >-
+    precisa ler o socket do Docker (root:docker 0660, gid do grupo docker muda por host e o Swarm não
+    aplica group_add). Risco residual: quem alcança o proxy fala com a API do Docker dentro das
+    permissões liberadas por variável
+  mitigacao:
+    - "cap_drop: ALL, read_only: true e no-new-privileges"
+    - "só a overlay interna da stack, sem porta publicada no host"
+    - "instância ro com POST=0; a de escrita libera só o necessário e nunca EXEC, SWARM, SECRETS ou CONFIGS"
+teste:
+  comando: ["haproxy", "-v"]
+  entrypoint: null
+  saida: 'HAProxy version \d+\.\d+'
+  tmpfs: ["/tmp"]
