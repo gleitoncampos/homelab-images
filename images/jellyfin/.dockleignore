@@ -1,4 +1,5 @@
-# Lidos do histórico da camada que o Copacetic acrescenta (apt-get install ... && apt-get clean);
+# DKL-DI-0005: camada que o Copacetic acrescenta (apt-get install ... && apt-get clean) e RUN do
+# upstream que adiciona o repositório do jellyfin; DKL-DI-0003: camada do Copacetic.
 # /var/lib/apt/lists fica vazio na imagem final.
 DKL-DI-0003
 DKL-DI-0005
