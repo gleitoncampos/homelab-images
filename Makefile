@@ -139,8 +139,13 @@ lint: imagem
 	done; \
 	test -n "$$achou" || { echo "ERRO lint: nenhum Dockerfile para $(IMG)"; exit 1; }
 
+# A base do openbot traz camadas sem compressão e a camada do COPY sai em gzip: o trivy com
+# --image-src docker quebra na mistura ("archive/tar: invalid tar header"). Tudo sem compressão passa.
+BAKE_SAIDA_openbot := type=docker,compression=uncompressed,force-compression=true
+
 build: imagem
-	docker buildx bake --load --set '$(IMG).tags=$(BUILD)' $(IMG)
+	docker buildx bake $(if $(BAKE_SAIDA_$(IMG)),--set '$(IMG).output=$(BAKE_SAIDA_$(IMG))',--load) \
+		--set '$(IMG).tags=$(BUILD)' $(IMG)
 
 scan: imagem
 	$(TRIVY) image --image-src docker --format json $(BUILD) > $(OUT)/trivy-pre.json
@@ -184,11 +189,42 @@ smoke: imagem
 
 # Nome de arquivo que o CIS-DI-0010 toma por credencial: módulo settings.py das libs do Hermes.
 DOCKLE_ACEITA_hermes := settings.py
+# app/api/settings.py do Securo, mesmo falso positivo.
+DOCKLE_ACEITA_securo-backend := settings.py
+# settings.py de libs Python e do próprio paperless (documents/settings.py), mesmo falso positivo.
+DOCKLE_ACEITA_paperless-ngx := settings.py
+# settings.py do bazarr (api/system) e da plexapi que ele embute, mesmo falso positivo.
+DOCKLE_ACEITA_bazarr := settings.py
+# settings.py de libs Python do venv do byparr (courlan, dateparser, htmldate, trafilatura), mesmo falso positivo.
+DOCKLE_ACEITA_byparr := settings.py
+# ENV que o CIS-DI-0010 toma por credencial: `key=` é a impressão da chave GPG pública do apt do Postgres.
+DOCKLE_CHAVE_pgvector := key
+# `KEY_SHA512=` é o checksum publicado da chave de assinatura dos pacotes do nginx.
+DOCKLE_CHAVE_securo-frontend := KEY_SHA512
+# Mesma impressão da chave GPG do apt do Postgres que a do pgvector (as duas bases são a oficial).
+DOCKLE_CHAVE_postgres := key
+# ENV *_SECRETFILE do gluetun: valor é o caminho do arquivo de segredo (/run/secrets/...), não credencial.
+# O dockle acusa só a primeira chave suspeita por linha de histórico, então todas entram.
+DOCKLE_CHAVE_gluetun := OPENVPN_USER_SECRETFILE OPENVPN_PASSWORD_SECRETFILE WIREGUARD_CONF_SECRETFILE \
+	WIREGUARD_PRIVATE_KEY_SECRETFILE WIREGUARD_PRESHARED_KEY_SECRETFILE WIREGUARD_ADDRESSES_SECRETFILE \
+	OPENVPN_CLIENTCRT_SECRETFILE OPENVPN_CLIENTKEY_SECRETFILE OPENVPN_ENCRYPTED_KEY_SECRETFILE \
+	OPENVPN_KEY_PASSPHRASE_SECRETFILE HTTPPROXY_USER_SECRETFILE HTTPPROXY_PASSWORD_SECRETFILE \
+	SHADOWSOCKS_PASSWORD_SECRETFILE
+DOCKLE_CHAVE_postgres-vectorchord := key
+# `VALKEY_VERSION=` é a versão do Valkey; o CIS-DI-0010 casa o KEY do nome.
+DOCKLE_CHAVE_valkey := VALKEY_VERSION
+# `PAPERLESS_SECRET_KEY=build-time-dummy` do collectstatic no build do upstream; não fica no ENV da imagem.
+DOCKLE_CHAVE_paperless-ngx := PAPERLESS_SECRET_KEY
+# `SECRETS=0` é a flag do docker-socket-proxy que libera ou bloqueia a rota /secrets da API do Docker; não é credencial.
+DOCKLE_CHAVE_docker-socket-proxy := SECRETS
+# `AUTH_PASSWORD_FILE=` é o caminho (vazio por padrão) do arquivo de senha do tinyproxy; não é credencial.
+DOCKLE_CHAVE_tinyproxy := AUTH_PASSWORD_FILE
 
 # O Dockle lê o .dockleignore do diretório de trabalho.
 dockle: imagem
 	$(COM_DOCKER) -v $(CURDIR)/images/$(IMG):/work:ro -w /work $(DOCKLE_IMAGE) \
-		--exit-code 1 --exit-level warn $(addprefix --accept-file ,$(DOCKLE_ACEITA_$(IMG))) $(PATCHED)
+		--exit-code 1 --exit-level warn $(addprefix --accept-file ,$(DOCKLE_ACEITA_$(IMG))) \
+		$(addprefix --accept-key ,$(DOCKLE_CHAVE_$(IMG))) $(PATCHED)
 
 # O actions/attest recusa SBOM a partir de 16 MiB: vai só a lista de pacotes, sem a de arquivos nem
 # a relação de posse arquivo-pacote (que traz os arquivos de volta),

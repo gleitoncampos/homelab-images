@@ -115,11 +115,20 @@ jobs:
           echo "falhas=${falhas[*]}" >> "$GITHUB_OUTPUT"
 
           python3 scripts/relatorio.py --entrada "$entrada" --saida "$RUNNER_TEMP/site"
+      # O deploy troca o site inteiro: o índice publicado é relido, e as datas vêm dele.
+      - name: Índice de releases para o Renovate
+        run: |
+          python3 scripts/indice.py --entrada "$RUNNER_TEMP/entrada" \
+            --url https://gleitoncampos.github.io/homelab-images/renovate \
+            --saida "$RUNNER_TEMP/site/renovate"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: ${{ runner.temp }}/site
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
       # A página sai com o que deu certo; a falha aparece no job depois do deploy.
       - if: steps.entrada.outputs.falhas != ''
         env:

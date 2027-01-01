@@ -1,0 +1,13 @@
+upstream: quay.io/prometheuscommunity/json-exporter
+tag: v0.8.0
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  json_exporter Apache-2.0 (LICENSE de prometheus-community/json_exporter). Dependências sob as licenças próprias. A base é quay.io/prometheus/busybox: busybox (GPL-2.0), com fonte em
+  https://busybox.net/downloads/
+rootless: true
+teste:
+  comando: ["--version"]
+  entrypoint: null
+  saida: 'json_exporter, version \d+\.\d+'
+  tmpfs: ["/tmp"]

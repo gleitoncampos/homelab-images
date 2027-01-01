@@ -1,0 +1,3 @@
+# Histórico do build do upstream (`rm --recursive --force /var/lib/apt/lists/*`, que o Dockle não
+# reconhece) e da camada desta imagem; /var/lib/apt/lists fica vazio na imagem final.
+DKL-DI-0005

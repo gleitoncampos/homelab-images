@@ -1,0 +1,14 @@
+upstream: ghcr.io/recyclarr/recyclarr
+tag: 9.3.0
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Recyclarr MIT (LICENSE de recyclarr/recyclarr), com fonte em https://github.com/recyclarr/recyclarr.
+  Traz o .NET (MIT). A base é Alpine: busybox (GPL-2.0) e demais pacotes sob as licenças próprias, com
+  fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless: true
+teste:
+  comando: ["--version"]
+  entrypoint: recyclarr
+  saida: 'v\d+\.\d+\.\d+'
+  tmpfs: ["/tmp"]

@@ -1,0 +1,2 @@
+# Root: cria a interface da VPN, rota e firewall (exceção de rootless no image.yaml).
+CIS-DI-0001

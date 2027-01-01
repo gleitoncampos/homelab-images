@@ -1,0 +1,1 @@
+FROM quay.io/prometheus/prometheus:v3.16.0@sha256:89c1a644817e9ad70fa2af76c84898e327c1de7063735f962e8313b1e28672c3

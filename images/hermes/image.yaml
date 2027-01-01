@@ -14,7 +14,7 @@ licenca: >-
   Orca 1.4.323 MIT (LICENSE de stablyai/orca). Demais pacotes sob as licenças próprias.
 rootless:
   motivo: "s6-overlay exige PID 1 root e rebaixa os serviços"
-  mitigacao: ["cap_drop: ALL + cap_add mínimo", "no-new-privileges"]
+  mitigacao: ["cap_drop: ALL + cap_add mínimo"]
 teste:
   comando: ["orca", "--help"]
   entrypoint: ""

@@ -1,0 +1,1 @@
+FROM quay.io/prometheus/node-exporter:v1.12.1@sha256:da83fae85603c4e47e6c68369a7d746e2dda683dc35ea2e234b4f171e0d92798

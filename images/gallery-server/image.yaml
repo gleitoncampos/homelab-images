@@ -1,0 +1,17 @@
+upstream: ghcr.io/open-noodle/gallery-server
+tag: v6.0.1
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Noodle Gallery AGPL-3.0 (LICENSE de open-noodle/gallery, fork do Immich, AGPL-3.0, de
+  immich-app/immich), redistribuído sem modificação do código, com fonte em
+  https://github.com/open-noodle/gallery na tag v6.0.1 e seguintes. Traz o Node.js (MIT), o ffmpeg em
+  build GPL (fonte em https://github.com/immich-app/base-images e https://ffmpeg.org), libvips
+  (LGPL-2.1) e dependências npm sob as licenças próprias. A base é Debian: pacotes do SO (GPL e
+  outras) sob as licenças próprias, com fonte em https://sources.debian.org
+rootless: true
+teste:
+  comando: ["-c", "node --version && ffmpeg -hide_banner -version | head -1 && test -f /usr/src/app/server/dist/main.js && echo gallery: ok"]
+  entrypoint: bash
+  saida: '(?s)v\d+\.\d+\.\d+.*ffmpeg version.*gallery: ok'
+  tmpfs: ["/tmp"]

@@ -1,0 +1,15 @@
+upstream: postgres
+tag: 18.7-trixie
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  PostgreSQL sob PostgreSQL License (https://www.postgresql.org/about/licence/), redistribuído sem
+  modificação do código, com fonte em https://www.postgresql.org/ftp/source/. A base é Debian: gosu
+  (Apache-2.0) e pacotes do SO (GPL e outras) sob as licenças próprias, com fonte em
+  https://sources.debian.org
+rootless: true
+teste:
+  comando: ["sh", "-c", "PGDATA=/tmp/pg POSTGRES_PASSWORD=smoke docker-entrypoint.sh postgres >/tmp/log 2>&1 & i=0; until grep -q 'init process complete' /tmp/log && pg_isready -h 127.0.0.1; do i=$((i+1)); [ $i -lt 60 ] || { cat /tmp/log; exit 1; }; sleep 1; done; psql -h /var/run/postgresql -U postgres -tAc 'SHOW server_version'"]
+  entrypoint: null
+  saida: '(?m)^18\.\d+'
+  tmpfs: ["/tmp", "/var/run/postgresql"]

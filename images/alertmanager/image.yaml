@@ -1,0 +1,13 @@
+upstream: quay.io/prometheus/alertmanager
+tag: v0.35.1
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Alertmanager Apache-2.0 (LICENSE de prometheus/alertmanager). Dependências sob as licenças próprias. A base é quay.io/prometheus/busybox: busybox (GPL-2.0), com fonte em
+  https://busybox.net/downloads/
+rootless: true
+teste:
+  comando: ["--version"]
+  entrypoint: null
+  saida: 'alertmanager, version \d+\.\d+'
+  tmpfs: ["/tmp"]

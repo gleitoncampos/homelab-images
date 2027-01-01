@@ -1,0 +1,15 @@
+upstream: deluan/navidrome
+tag: 0.66.0
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Navidrome GPL-3.0 (LICENSE de navidrome/navidrome), redistribuído sem modificação do código, com
+  fonte em https://github.com/navidrome/navidrome. Traz ffmpeg (GPL) e TagLib (LGPL-2.1). A base é
+  Alpine: busybox (GPL-2.0) e demais pacotes sob as licenças próprias, com fonte em
+  https://gitlab.alpinelinux.org/alpine/aports
+rootless: true
+teste:
+  comando: ["--version"]
+  entrypoint: null
+  saida: '\d+\.\d+\.\d+ \([0-9a-f]+\)'
+  tmpfs: ["/tmp"]

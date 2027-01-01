@@ -1,0 +1,1 @@
+FROM quay.io/prometheuscommunity/json-exporter:v0.8.0@sha256:a314db88543ef9be5ec4960b22fd1962737e316964e45aa02d6576f97b265b5b

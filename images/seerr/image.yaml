@@ -1,0 +1,14 @@
+upstream: ghcr.io/seerr-team/seerr
+tag: v3.5.2
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Seerr MIT (LICENSE de seerr-team/seerr), com fonte em https://github.com/seerr-team/seerr. Traz
+  Node.js (MIT) e dependências npm sob as licenças próprias. A base é Alpine: busybox (GPL-2.0) e
+  demais pacotes sob as licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless: true
+teste:
+  comando: ["-c", "grep -m1 '\"version\"' /app/package.json && node --version"]
+  entrypoint: sh
+  saida: '"version": "\d+\.\d+\.\d+"[\s\S]*v\d+\.\d+\.\d+'
+  tmpfs: ["/tmp"]

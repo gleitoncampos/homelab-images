@@ -1,0 +1,6 @@
+# Histórico do upstream: `apt-get update && uv run playwright install-deps firefox` no mesmo RUN
+# (o Dockle não reconhece o install do playwright) e da camada que o Copacetic acrescenta
+# (apt-get install ... && apt-get clean); /var/lib/apt/lists fica vazio na imagem final.
+CIS-DI-0007
+DKL-DI-0003
+DKL-DI-0005

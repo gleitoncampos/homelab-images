@@ -1,0 +1,19 @@
+upstream: ghcr.io/alexta69/metube
+tag: 2026.12.24
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  MeTube AGPL-3.0 (LICENSE de alexta69/metube), redistribuído sem modificação do código, com fonte em
+  https://github.com/alexta69/metube na tag 2026.12.24 e seguintes. A imagem traz o yt-dlp (Unlicense,
+  https://github.com/yt-dlp/yt-dlp), o bgutil-pot e seu plugin (GPL-3.0,
+  https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs), o ffmpeg em build estática GPL-3.0
+  (https://github.com/BtbN/FFmpeg-Builds, fonte em https://ffmpeg.org), o Deno (MIT,
+  https://github.com/denoland/deno), o aria2 (GPL-2.0, https://github.com/aria2/aria2) e dependências
+  Python sob as licenças próprias. A base é Debian (python slim): pacotes do SO (GPL e outras) sob as
+  licenças próprias, com fonte em https://sources.debian.org
+rootless: true
+teste:
+  comando: ["-c", "import yt_dlp; print('yt-dlp', yt_dlp.version.__version__)"]
+  entrypoint: python3
+  saida: 'yt-dlp \d{4}\.\d{2}\.\d{2}'
+  tmpfs: ["/tmp"]

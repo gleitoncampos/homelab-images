@@ -1,0 +1,32 @@
+#!/bin/bash
+# Primeiro acesso ao CT, como o usuário scf: instala o claude-code na versão fixada em
+# /etc/default/scf-agenda, dentro de $HOME/.local (volume do CT), e cria as pastas de login
+# vazias. Não faz login: ele é interativo e fica com o dono. Já na versão: sai sem rede.
+set -eu
+
+falha() {
+  echo "scf-primeiro-acesso: $*" >&2
+  exit 1
+}
+
+[ "$(id -u)" != 0 ] || falha "rode como o usuário da agenda, não como root"
+
+CONF="${SCF_DEFAULTS:-/etc/default/scf-agenda}"
+# shellcheck source=/dev/null
+[ -r "$CONF" ] && . "$CONF"
+[ -n "${CLAUDE_CODE_VERSION:-}" ] || falha "CLAUDE_CODE_VERSION não definida em $CONF"
+
+atual="$("$HOME/.local/bin/claude" --version 2>/dev/null)" || atual=
+if [ "${atual%% *}" != "$CLAUDE_CODE_VERSION" ]; then
+  npm install -g --prefix "$HOME/.local" --no-fund --no-audit \
+    "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" ||
+    falha "npm install do claude-code $CLAUDE_CODE_VERSION falhou"
+fi
+
+install -d -m 0700 "$HOME/.config/scf-agenda" \
+  "$HOME/.config/scf-agenda/claude-redator" "$HOME/.config/scf-agenda/claude-verificar"
+
+echo "claude-code $CLAUDE_CODE_VERSION em $HOME/.local/bin. Login, uma vez por pasta:"
+for pasta in claude-redator claude-verificar; do
+  echo "  CLAUDE_CONFIG_DIR=$HOME/.config/scf-agenda/$pasta claude auth login --claudeai"
+done

@@ -1,0 +1,1 @@
+FROM prompve/prometheus-pve-exporter:3.11.0@sha256:1fccbdbffa95beedf1d1a26fbc2ffe261db09de1534a42d1b2231d663fbbd590

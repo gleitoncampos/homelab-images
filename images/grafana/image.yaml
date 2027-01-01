@@ -1,0 +1,14 @@
+upstream: grafana/grafana
+tag: 13.3.4
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Grafana AGPL-3.0-only (LICENSE e LICENSING.md de grafana/grafana), redistribuído sem modificação do
+  código, com fonte em https://github.com/grafana/grafana na tag v13.3.4 e seguintes. A base é Alpine: busybox (GPL-2.0) e demais pacotes sob
+  as licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports
+rootless: true
+teste:
+  comando: ["--version"]
+  entrypoint: grafana
+  saida: 'grafana version \d+\.\d+'
+  tmpfs: ["/tmp"]

@@ -1,0 +1,2 @@
+# Root: systemd como PID 1 de CT LXC de sistema (exceção de rootless no image.yaml).
+CIS-DI-0001

@@ -1,0 +1,17 @@
+upstream: ghcr.io/paperless-ngx/paperless-ngx
+tag: 3.6.3
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Paperless-ngx GPL-3.0 (LICENSE de paperless-ngx/paperless-ngx), redistribuído sem modificação do
+  código, com fonte em https://github.com/paperless-ngx/paperless-ngx na tag v3.6.3 e seguintes. A
+  imagem acrescenta o pacote tesseract-ocr-por do Debian (Apache-2.0). Traz o Tesseract (Apache-2.0),
+  o OCRmyPDF (MPL-2.0), o Ghostscript (AGPL-3.0), o s6-overlay (ISC) e dependências Python sob as
+  licenças próprias. A base é Debian (python slim): pacotes do SO (GPL e outras) sob as licenças
+  próprias, com fonte em https://sources.debian.org
+rootless: true
+teste:
+  comando: ["-c", "tesseract --list-langs 2>&1 | grep -x por && cd /usr/src/paperless/src && python3 -c 'import paperless.version as v; print(\"paperless\", v.__full_version_str__)'"]
+  entrypoint: sh
+  saida: '(?m)^por$[\s\S]*paperless \d+\.\d+\.\d+'
+  tmpfs: ["/tmp"]

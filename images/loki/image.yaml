@@ -1,0 +1,14 @@
+upstream: grafana/loki
+tag: 3.7.10
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  Loki AGPL-3.0-only (LICENSE e LICENSING.md de grafana/loki), redistribuído sem modificação do código,
+  com fonte em https://github.com/grafana/loki na tag v3.7.10 e seguintes. A base é distroless (Debian),
+  com pacotes sob as licenças próprias e fonte em https://sources.debian.org
+rootless: true
+teste:
+  comando: ["-version"]
+  entrypoint: null
+  saida: 'loki, version \d+\.\d+'
+  tmpfs: ["/tmp"]
