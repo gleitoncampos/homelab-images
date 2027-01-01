@@ -1,10 +1,10 @@
 upstream: proprio
-tag: 3.1.6.5079
+tag: 4.0.0.5292
 contexto_git: null
 visibilidade: publico
 licenca: >-
   Lidarr GPL-3.0 (LICENSE de Lidarr/Lidarr), redistribuído sem modificação do código, a partir do
-  binário da release v3.1.6.5079, com fonte em https://github.com/Lidarr/Lidarr. Traz o .NET (MIT) e
+  binário da release v4.0.0.5292, com fonte em https://github.com/Lidarr/Lidarr. Traz o .NET (MIT) e
   catatonit (GPL-2.0-or-later, fonte em https://github.com/openSUSE/catatonit). Traz ffmpeg (GPL/LGPL)
   e chromaprint (LGPL-2.1) do Alpine. A base é Alpine: busybox (GPL-2.0) e demais pacotes sob as
   licenças próprias, com fonte em https://gitlab.alpinelinux.org/alpine/aports

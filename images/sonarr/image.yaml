@@ -1,10 +1,10 @@
 upstream: proprio
-tag: 4.0.20.3014
+tag: 5.0.0.3250
 contexto_git: null
 visibilidade: publico
 licenca: >-
   Sonarr GPL-3.0 (LICENSE de Sonarr/Sonarr), redistribuído sem modificação do código, a partir do
-  binário da release v4.0.20.3014, com fonte em https://github.com/Sonarr/Sonarr. Traz o .NET (MIT) e
+  binário da release v5.0.0.3250, com fonte em https://github.com/Sonarr/Sonarr. Traz o .NET (MIT) e
   catatonit (GPL-2.0-or-later, fonte em https://github.com/openSUSE/catatonit). A base é Alpine:
   busybox (GPL-2.0) e demais pacotes sob as licenças próprias, com fonte em
   https://gitlab.alpinelinux.org/alpine/aports
