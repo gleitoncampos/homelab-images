@@ -139,8 +139,13 @@ lint: imagem
 	done; \
 	test -n "$$achou" || { echo "ERRO lint: nenhum Dockerfile para $(IMG)"; exit 1; }
 
+# A base do openbot traz camadas sem compressão e a camada do COPY sai em gzip: o trivy com
+# --image-src docker quebra na mistura ("archive/tar: invalid tar header"). Tudo sem compressão passa.
+BAKE_SAIDA_openbot := type=docker,compression=uncompressed,force-compression=true
+
 build: imagem
-	docker buildx bake --load --set '$(IMG).tags=$(BUILD)' $(IMG)
+	docker buildx bake $(if $(BAKE_SAIDA_$(IMG)),--set '$(IMG).output=$(BAKE_SAIDA_$(IMG))',--load) \
+		--set '$(IMG).tags=$(BUILD)' $(IMG)
 
 scan: imagem
 	$(TRIVY) image --image-src docker --format json $(BUILD) > $(OUT)/trivy-pre.json
@@ -210,6 +215,10 @@ DOCKLE_CHAVE_postgres-vectorchord := key
 DOCKLE_CHAVE_valkey := VALKEY_VERSION
 # `PAPERLESS_SECRET_KEY=build-time-dummy` do collectstatic no build do upstream; não fica no ENV da imagem.
 DOCKLE_CHAVE_paperless-ngx := PAPERLESS_SECRET_KEY
+# `SECRETS=0` é a flag do docker-socket-proxy que libera ou bloqueia a rota /secrets da API do Docker; não é credencial.
+DOCKLE_CHAVE_docker-socket-proxy := SECRETS
+# `AUTH_PASSWORD_FILE=` é o caminho (vazio por padrão) do arquivo de senha do tinyproxy; não é credencial.
+DOCKLE_CHAVE_tinyproxy := AUTH_PASSWORD_FILE
 
 # O Dockle lê o .dockleignore do diretório de trabalho.
 dockle: imagem

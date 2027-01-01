@@ -1,0 +1,18 @@
+upstream: ghcr.io/openbot-hub/openbot
+tag: v0.96.5
+contexto_git: null
+visibilidade: publico
+licenca: >-
+  OpenBot sob PolyForm Noncommercial 1.0.0 (LICENSE e NOTICE de openbot-hub/openbot, copiados em
+  /usr/share/licenses/openbot/): uso e redistribuição só para fim não comercial. Electron MIT, com
+  Chromium e dependências sob as licenças próprias (resources/licenses); pacotes Ubuntu sob as licenças
+  próprias.
+rootless: true
+# Sem tela nem sandbox: o Electron deste build não aceita ELECTRON_RUN_AS_NODE. O teste prova que as
+# bibliotecas do binário resolvem depois do patch.
+teste:
+  # `test -x` e o `ldd` fora do pipe: binário ausente ou `ldd` com erro derrubam o teste (o `!` só nega o grep).
+  comando: ["-c", "B=/opt/OpenBot/app/openbot; test -x $B && L=$(ldd $B) && ! printf '%s\\n' \"$L\" | grep -q 'not found' && echo 'openbot: bibliotecas ok'"]
+  entrypoint: sh
+  saida: '^openbot: bibliotecas ok'
+  tmpfs: ["/tmp"]

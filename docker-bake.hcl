@@ -233,3 +233,18 @@ target "navidrome" {
   context   = "images/navidrome"
   platforms = ["linux/amd64"]
 }
+
+target "docker-socket-proxy" {
+  context   = "images/docker-socket-proxy"
+  platforms = ["linux/amd64"]
+}
+
+target "tinyproxy" {
+  context   = "images/tinyproxy"
+  platforms = ["linux/amd64"]
+}
+
+target "openbot" {
+  context   = "images/openbot"
+  platforms = ["linux/amd64"]
+}

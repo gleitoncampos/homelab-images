@@ -1,0 +1,2 @@
+# Root: o socket do Docker é root:docker 0660 e o gid varia por host (exceção de rootless no image.yaml).
+CIS-DI-0001
