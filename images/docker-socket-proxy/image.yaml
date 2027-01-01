@@ -12,7 +12,7 @@ rootless:
     aplica group_add). Risco residual: quem alcança o proxy fala com a API do Docker dentro das
     permissões liberadas por variável
   mitigacao:
-    - "cap_drop: ALL, read_only: true e no-new-privileges"
+    - "cap_drop: ALL e read_only: true (no-new-privileges não: o stack deploy descarta security_opt)"
     - "só a overlay interna da stack, sem porta publicada no host"
     - "instância ro com POST=0; a de escrita libera só o necessário e nunca EXEC, SWARM, SECRETS ou CONFIGS"
 teste:
