@@ -10,8 +10,9 @@ Há três caminhos até uma publicação nova.
 
 | O que muda | Onde | Como entra |
 |---|---|---|
-| Digest da base (mesma tag) | `FROM` em `images/**/Dockerfile` | merge automático depois do CI verde |
-| Versão nova da base (major, minor, patch) | `FROM` e `tag` do `image.yaml`, no mesmo PR | espera 3 dias desde a publicação upstream e precisa de revisão |
+| Digest da base (mesma tag) | `FROM` em `images/**/Dockerfile` | merge automático depois do CI verde só no `orca`; nas demais, PR com revisão (tag repuxada pelo upstream não entra sem revisão) |
+| Versão nova de imagem de terceiro | `FROM` e `tag` do `image.yaml`, no mesmo PR | merge automático depois do CI verde, sem espera: a espera fica com quem consome o índice de releases (abaixo) |
+| Versão nova da base de imagem própria e do `hermes` | `FROM` em `images/**/Dockerfile` (no `hermes`, com a `tag` do `image.yaml` no mesmo PR) | espera 3 dias desde a publicação upstream e precisa de revisão (o `hermes` porque a licença cita o build do FFmpeg da base) |
 | Base de fork | `contexts` no `docker-bake.hcl` (chave e valor juntos) | PR com revisão, inclusive só de digest; versão nova espera 3 dias |
 | Ferramentas da cadeia | imagens `*_IMAGE` e `COPA_VERSAO` no `Makefile` | PR com revisão; no PR do Copacetic, atualizar `COPA_SHA256` à mão, ou o `patch` falha no `sha256sum` |
 | Actions | `uses:` dos workflows, presas por digest | PR com revisão |
@@ -21,8 +22,18 @@ GHCR e Quay não informam data de publicação: para essas origens a espera de 3
 O merge na `main` dispara o `publicar` para as imagens afetadas (mudança no `Makefile` ou no
 `docker-bake.hcl` reconstrói todas).
 
-Os testes em `tests/test_imagens_proprias.py` fixam versão e tag de cada imagem. PR de versão
-nova, do Renovate ou à mão, só passa no `make check` com o teste atualizado no mesmo PR.
+Os testes em `tests/test_imagens_proprias.py` fixam versão e tag do `orca`, do `hermes` e do
+`muse4ai`: PR de versão nova delas só passa no `make check` com o teste atualizado no mesmo PR.
+Nas de terceiro, `tests/test_imagens_terceiros.py` confere só o formato.
+
+## Índice de releases
+
+A cada relatório, o Pages publica
+`https://gleitoncampos.github.io/homelab-images/renovate/<nome>.json` para cada imagem publicada,
+no formato do `customDatasource` do Renovate: versão (a `tag`), digest e `releaseTimestamp`. O
+`releaseTimestamp` é a primeira vez que a versão apareceu no índice; republicar a mesma versão
+troca o digest e mantém a data. Com ele, o consumidor pode esperar dias contados da publicação na
+fábrica, já que a versão nova de terceiro entra aqui sem espera.
 
 Fica fora do Renovate e é atualizado à mão:
 

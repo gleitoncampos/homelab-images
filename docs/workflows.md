@@ -78,7 +78,8 @@ falho, sem parar as outras. No fim chama o `relatorio`, com os dados do dia.
 ## relatorio.yml
 
 Junta o `estado.json` e o `resumo.json` dos artefatos do run. Imagem sem `estado.json` no run é
-escaneada no registro. Gera a página com `scripts/relatorio.py` e publica no GitHub Pages
+escaneada no registro. Gera a página com `scripts/relatorio.py` e, com `scripts/indice.py`, o índice de releases
+em `renovate/<nome>.json` ([atualizacao.md](atualizacao.md)); publica os dois no GitHub Pages
 (ambiente `github-pages`). Se faltar o estado de alguma imagem, a página sai sem ela e o job
 falha depois do deploy.
 

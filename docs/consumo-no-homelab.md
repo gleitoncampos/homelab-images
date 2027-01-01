@@ -64,6 +64,11 @@ O Renovate do homelab acompanha `ghcr.io/gleitoncampos/**`. Quando a tag móvel 
 espera de dias e sem aprovação no dashboard: a imagem já passou pela cadeia. O PR sai na janela
 semanal do Renovate do homelab (sábado de madrugada, horário de Brasília), não na hora.
 
-O controle contra comprometimento de origem é o merge humano: na fábrica, para versão nova
-(digest da mesma tag entra por merge automático, e o rescan republica sem PR); no homelab, para
-todo digest novo.
+O Renovate do homelab lê a tag móvel no GHCR, sem o índice de releases
+([atualizacao.md](atualizacao.md#índice-de-releases)): não há espera contada da publicação na
+fábrica.
+
+O controle contra comprometimento de origem é o merge humano no homelab, para todo digest novo.
+Na fábrica, versão nova de imagem de terceiro (menos o `hermes`) entra por merge automático e o
+rescan republica sem PR; passam por revisão a versão de imagem própria, do fork e do `hermes`, e o
+digest de base (menos o do `orca`).

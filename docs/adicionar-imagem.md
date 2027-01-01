@@ -87,7 +87,8 @@ fixa o digest é o bake (ver abaixo), porque o Dockerfile é de terceiro.
    No hadolint do Dockerfile do fork, só erro reprova; aviso fica no log.
 5. **Dockle.** A cadeia reprova a partir de `WARN`. Regra que não se aplica vai no
    `.dockleignore` da imagem, com um comentário dizendo por quê (ver `images/hermes/.dockleignore`).
-   Arquivo que o Dockle confunde com credencial vai em `DOCKLE_ACEITA_<nome>` no `Makefile`.
+   Arquivo que o Dockle confunde com credencial vai em `DOCKLE_ACEITA_<nome>` no `Makefile`;
+   chave de `ENV` que ele confunde com credencial, em `DOCKLE_CHAVE_<nome>`.
 6. **Validar localmente.**
 
    ```sh
@@ -106,14 +107,17 @@ fixa o digest é o bake (ver abaixo), porque o Dockerfile é de terceiro.
 ## Renovate
 
 - **Terceiro:** o `FROM` do Dockerfile e a `tag` do `image.yaml` são o mesmo pacote e saem no
-  mesmo PR. Trocar só um dos dois quebra o `validar.py`.
+  mesmo PR. Trocar só um dos dois quebra o `validar.py`. Versão nova entra por merge automático
+  depois do CI verde, menos no `hermes`; digest novo da mesma tag passa por revisão.
 - **Própria:** a versão fica no Dockerfile (URL e `sha256` do binário) e é atualizada à mão. O
   Renovate só cuida do digest da base.
 - **Fork:** o Renovate atualiza as bases em `contexts`. O SHA do fork é trocado à mão, no
   `image.yaml` (`contexto_git` e `tag`) e no `context` do target, juntos.
 
-Os testes em `tests/test_imagens_proprias.py` fixam versão e tag de cada imagem: toda troca de
-versão, do Renovate ou à mão, atualiza o teste no mesmo PR.
+Os testes em `tests/test_imagens_proprias.py` fixam versão e tag do `orca`, do `hermes` e do
+`muse4ai`: troca de versão delas atualiza o teste no mesmo PR. Imagem de terceiro nova entra na
+lista de `tests/test_imagens_terceiros.py`, que confere só o formato (`FROM` com a `tag` do
+`image.yaml` e digest, target no bake), porque o Renovate sobe a versão sozinho.
 
 Ciclo de atualização completo: [atualizacao.md](atualizacao.md).
 

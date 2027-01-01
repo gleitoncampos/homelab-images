@@ -5,7 +5,9 @@
 Fábrica de imagens de container endurecidas de um homelab: cada imagem é construída, corrigida,
 verificada, assinada e publicada em `ghcr.io/gleitoncampos/<nome>` por uma pipeline do GitHub.
 
-> Imagens em `images/`: `orca`, `hermes` e `muse4ai` (públicas).
+> Imagens em `images/`, uma por diretório, todas públicas: próprias (`orca`, `scf-agenda`,
+> `sonarr`, `radarr`, `lidarr`), fork com patch (`muse4ai`) e as demais de terceiro endurecidas
+> (`hermes` e as das stacks do homelab).
 
 ## Documentação
 

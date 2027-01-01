@@ -14,7 +14,7 @@ em `out/<nome>/`, que o CI sobe como artefato `cadeia-<nome>` mesmo quando falha
 | `gate` | sobra CVE que bloqueia (abaixo) | atualizar a base ou o pacote, ou aceitar por VEX |
 | `rootless` | o `USER` da imagem é root sem exceção no `image.yaml` | `USER` sem privilégio, ou a exceção ([adicionar-imagem.md](adicionar-imagem.md)) |
 | `smoke` | o `teste` sai com código diferente de 0 ou a saída não casa | ajustar a imagem ou o `teste` |
-| `dockle` | qualquer achado `WARN` ou acima | corrigir, ou aceitar no `.dockleignore` com o motivo |
+| `dockle` | qualquer achado `WARN` ou acima | corrigir, ou aceitar no `.dockleignore` com o motivo; falso positivo de credencial em `DOCKLE_ACEITA_<nome>` ou `DOCKLE_CHAVE_<nome>` no `Makefile` |
 | `sbom` | o SBOM passa de 16 MiB (limite do `actions/attest`) | — |
 
 ## A regra do gate
