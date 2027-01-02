@@ -1,0 +1,16 @@
+upstream: proprio
+# f2e23cc = tag meridian-v1.101.0 de rynfar/meridian (@rynfar/meridian 1.101.0). Build direto do
+# repositório de origem, sem fork: o Dockerfile dele já roda como UID 1000 e não precisa de patch.
+tag: f2e23cc
+contexto_git: https://github.com/rynfar/meridian.git#f2e23cc7470ea2ea6bee24aa0896bcc3411941f7
+visibilidade: publico
+licenca: >-
+  Meridian MIT (LICENSE de rynfar/meridian). Claude Code e Claude Agent SDK sob os termos
+  comerciais da Anthropic; Node.js MIT; pacotes Alpine e dependências npm sob as licenças próprias.
+rootless: true
+# Sem rede nem login: a CLI do Meridian lê a versão e o binário nativo do Claude Code (musl) carrega.
+teste:
+  comando: ["sh", "-c", "node /app/dist/cli.js --version && claude --version"]
+  entrypoint: ""
+  saida: "1\\.101\\.0[\\s\\S]*Claude Code"
+  tmpfs: ["/tmp", "/home/claude"]
