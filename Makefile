@@ -219,6 +219,8 @@ DOCKLE_CHAVE_paperless-ngx := PAPERLESS_SECRET_KEY
 DOCKLE_CHAVE_docker-socket-proxy := SECRETS
 # `AUTH_PASSWORD_FILE=` é o caminho (vazio por padrão) do arquivo de senha do tinyproxy; não é credencial.
 DOCKLE_CHAVE_tinyproxy := AUTH_PASSWORD_FILE
+# `CLAUDE_PROXY_PASSTHROUGH=1` é a flag do Meridian que devolve tool calls ao cliente; não é credencial.
+DOCKLE_CHAVE_meridian := CLAUDE_PROXY_PASSTHROUGH
 
 # O Dockle lê o .dockleignore do diretório de trabalho.
 dockle: imagem
