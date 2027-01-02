@@ -727,7 +727,7 @@ def test_renovate_atualiza_os_contexts_do_bake():
     esperado = re.findall(
         r'^\s*"([^":]+):([^"]+)"\s*=\s*"docker-image://\1:\2@(sha256:[0-9a-f]{64})"$', bake, re.M
     )
-    assert len(esperado) == 2
+    assert len(esperado) == 4
     assert [(a["depName"], a["currentValue"], a["currentDigest"]) for a in achados] == esperado
     # Chave e valor mudam juntos: o nome da chave é o FROM do fork.
     modelo = gerente["autoReplaceStringTemplate"]

@@ -13,6 +13,7 @@ IMAGENS = Path(__file__).resolve().parent.parent / "images"
 ORCA = IMAGENS / "orca"
 HERMES = IMAGENS / "hermes"
 MUSE4AI = IMAGENS / "muse4ai"
+MERIDIAN = IMAGENS / "meridian"
 SCRIPTS = ("entrypoint.sh", "homelab-guard", "orca-claude-code", "wrappers/terraform", "wrappers/ansible-playbook")
 
 
@@ -376,3 +377,27 @@ def test_muse4ai_lint_reprova_base_do_fork_fora_dos_contexts(monkeypatch, tmp_pa
     """Base nova no fork sem entrada em contexts seria baixada pela tag móvel."""
     with pytest.raises(SystemExit, match="base sem digest nos contexts: debian:13"):
         rodar_fork_py(monkeypatch, tmp_path, "FROM debian:13\nFROM ubuntu:24.04\n")
+
+
+def meridian_bake():
+    bake = (IMAGENS.parent / "docker-bake.hcl").read_text()
+    bloco = re.search(r'^target "meridian" \{\n(.*?)^\}', bake, re.M | re.S)
+    assert bloco, "sem target meridian no docker-bake.hcl"
+    return dict(re.findall(r'^\s*(\w+)\s*=\s*"([^"]*)"', bloco[1], re.M))
+
+
+def test_meridian_bake_aponta_o_sha_da_tag_v1_101_0():
+    dados = yaml.safe_load((MERIDIAN / "image.yaml").read_text())
+    contexto = "https://github.com/rynfar/meridian.git#f2e23cc7470ea2ea6bee24aa0896bcc3411941f7"
+    assert dados["contexto_git"] == meridian_bake()["context"] == contexto
+    assert "dockerfile" not in meridian_bake()
+    assert (dados["upstream"], dados["tag"], dados["visibilidade"]) == ("proprio", "f2e23cc", "publico")
+    assert dados["rootless"] is True
+    assert "1\\.101\\.0" in dados["teste"]["saida"]
+
+
+def test_meridian_bases_presas_por_digest():
+    bake = (IMAGENS.parent / "docker-bake.hcl").read_text()
+    for base in ("oven/bun:1", "node:22-alpine"):
+        valor = rf'"docker-image://{re.escape(base)}@sha256:[0-9a-f]{{64}}"'
+        assert re.search(rf'^\s*"{re.escape(base)}"\s*=\s*{valor}$', bake, re.M), base

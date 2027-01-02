@@ -29,6 +29,16 @@ target "muse4ai" {
   }
 }
 
+# Construída do repositório de origem, no SHA do contexto_git no image.yaml (tag meridian-v1.101.0).
+target "meridian" {
+  context   = "https://github.com/rynfar/meridian.git#f2e23cc7470ea2ea6bee24aa0896bcc3411941f7"
+  platforms = ["linux/amd64"]
+  contexts = {
+    "oven/bun:1"     = "docker-image://oven/bun:1@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8"
+    "node:22-alpine" = "docker-image://node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
+  }
+}
+
 target "traefik" {
   context   = "images/traefik"
   platforms = ["linux/amd64"]
